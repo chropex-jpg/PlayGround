@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#101510">
+<title>Cryptbound — Dungeon Delver</title>
+<style>
+:root{color-scheme:dark;--ink:#f7edcf;--gold:#ffca62;--muted:#9ba08c}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#101510;color:var(--ink);font-family:ui-monospace,"SFMono-Regular",Consolas,monospace;touch-action:none}
+body{display:grid;place-items:center;background:radial-gradient(ellipse at 50% 35%,#263023 0,#111710 52%,#090d0b 100%)}
+#game{position:relative;width:min(100vw,46.2vh,444px);height:auto;max-height:100dvh;aspect-ratio:390/844;overflow:hidden;background:#171d16;box-shadow:0 0 0 2px #3d4735,0 24px 80px #000b;isolation:isolate}
+canvas{display:block;width:100%;height:100%;image-rendering:pixelated}
+#overlay{position:absolute;inset:0;display:grid;place-items:center;background:linear-gradient(#10160acc,#10160edd);z-index:5;transition:opacity .2s}
+#overlay.hidden{opacity:0;pointer-events:none}
+.card{width:84%;padding:25px 20px 21px;text-align:center;background:#20271dcc;border:2px solid #82734c;box-shadow:0 0 0 5px #111811, inset 0 0 30px #090e0bcf;position:relative}
+.card:before,.card:after{content:"✦";position:absolute;color:#e8bc5c;font-size:15px;top:10px}.card:before{left:10px}.card:after{right:10px}
+.eyebrow{font-size:10px;letter-spacing:3px;color:#c6a960;margin:0 0 12px}.title{font-size:29px;line-height:1;color:#f8e6ae;letter-spacing:1px;text-shadow:3px 3px #60472d;margin:0 0 8px}.subtitle{font-size:11px;color:#aab09b;letter-spacing:1px;margin:0 0 20px}
+.instructions{font:11px/1.7 ui-monospace,monospace;color:#d0d1b8;border-top:1px solid #48503e;border-bottom:1px solid #48503e;padding:12px 0;margin:0 0 19px}
+button{font: bold 13px ui-monospace,monospace;letter-spacing:1px;color:#221c0f;background:linear-gradient(#f6d982,#dba844);border:0;border-bottom:4px solid #8e622c;padding:13px 22px;min-width:175px;cursor:pointer;box-shadow:0 4px 14px #0008}
+button:active{transform:translateY(2px);border-bottom-width:2px}.hint{font-size:9px;color:#929886;margin:13px 0 0;letter-spacing:.4px}
+@media (max-height:650px){.card{padding:15px}.title{font-size:24px}.instructions{padding:7px;margin-bottom:12px}}
+</style>
+</head>
+<body>
+<main id="game" aria-label="Cryptbound dungeon game"><canvas id="screen" aria-label="Dungeon gameplay"></canvas><div id="overlay"><section class="card"><p class="eyebrow">A POCKET-SIZED DUNGEON CRAWL</p><h1 class="title">CRYPTBOUND</h1><p class="subtitle">THE DEPTHS ARE HUNGRY</p><p class="instructions">Move with the left stick<br>Strike with the sword button<br>Clear the chamber. Claim the treasure.</p><button id="start">ENTER THE DUNGEON</button><p class="hint">BEST PLAYED IN PORTRAIT · SOUNDLESS ADVENTURE</p></section></div></main>
+<script>
+'use strict';
+(()=>{
+const canvas=document.querySelector('#screen'),ctx=canvas.getContext('2d',{alpha:false}),overlay=document.querySelector('#overlay'),startButton=document.querySelector('#start');
+const W=390,H=844,room={x:22,y:108,w:346,h:566};let scale=1,started=false,dead=false,level=1,roomNo=1,score=0,gold=0,player,enemies=[],loot=[],particles=[],attackFx=0,hurtFlash=0,clearTimer=0,doorsOpen=false,toast='',toastTime=0,keys={},joy=null,lastTime=0,elapsed=0;
+const rand=(a,b)=>a+Math.random()*(b-a),clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
+function resize(){const dpr=Math.min(devicePixelRatio||1,2),r=canvas.getBoundingClientRect();canvas.width=Math.round(r.width*dpr);canvas.height=Math.round(r.height*dpr);scale=canvas.width/W;ctx.setTransform(scale,0,0,scale,0,0)}new ResizeObserver(resize).observe(canvas);resize();
+function newPlayer(){return{x:room.x+room.w*.35,y:room.y+room.h*.54,r:11,hp:5,maxHp:5,dirX:1,dirY:0,speed:122,invuln:0,attackCd:0,walk:0}}
+function makeRoom(){const amount=2+Math.min(5,Math.floor(level*.7))+Math.floor((roomNo-1)*.65);enemies=[];loot=[];doorsOpen=false;clearTimer=0;for(let i=0;i<amount;i++){let kind=(level>1&&Math.random()<.38)?'skeleton':'slime';let x=rand(room.x+62,room.x+room.w-62),y=rand(room.y+74,room.y+room.h-65);if(Math.hypot(x-player.x,y-player.y)<100){x=room.x+room.w*.72;y=room.y+room.h*.35}enemies.push({kind,x,y,hp:kind==='skeleton'?2:1,maxHp:kind==='skeleton'?2:1,r:kind==='skeleton'?13:14,speed:(kind==='skeleton'?37:28)+level*3+roomNo*1.5,hitCd:rand(.2,1.1),phase:rand(0,7),flash:0})}}
+function begin(){started=true;dead=false;level=1;roomNo=1;score=0;gold=0;player=newPlayer();makeRoom();overlay.classList.add('hidden');lastTime=performance.now()}
+startButton.addEventListener('click',begin);
+function startLevel(){roomNo=1;player.x=room.x+room.w*.3;player.y=room.y+room.h*.55;makeRoom();toast='LEVEL '+level+' · THE CRYPT DEEPENS';toastTime=2.2}
+function nextRoom(){roomNo++;player.x=room.x+44;player.y=room.y+room.h*.52;makeRoom();toast='CHAMBER '+roomNo;toastTime=1.5}
+function die(){dead=true;overlay.classList.remove('hidden');document.querySelector('.eyebrow').textContent='YOUR LIGHT FADES';document.querySelector('.title').textContent='RUN ENDED';document.querySelector('.subtitle').textContent='YOU REACHED LEVEL '+level+' · ROOM '+roomNo;document.querySelector('.instructions').innerHTML='FINAL SCORE <b style="color:#ffd477">'+score.toLocaleString()+'</b><br>Gold gathered <b style="color:#ffd477">'+gold+'</b><br>The dungeon remembers your name.';startButton.textContent='DESCEND AGAIN';document.querySelector('.hint').textContent='TAP TO BEGIN A NEW RUN'}
+function moveInput(){let x=0,y=0;if(keys.ArrowLeft||keys.a)x--;if(keys.ArrowRight||keys.d)x++;if(keys.ArrowUp||keys.w)y--;if(keys.ArrowDown||keys.s)y++;if(joy){x+=joy.x;y+=joy.y}const m=Math.hypot(x,y);if(m>1){x/=m;y/=m}return{x,y}}
+function attack(){if(!started||dead||player.attackCd>0)return;player.attackCd=.38;attackFx=.22;let hit=false;for(const e of [...enemies]){const dx=e.x-player.x,dy=e.y-player.y,dist=Math.hypot(dx,dy),dot=(dx*player.dirX+dy*player.dirY)/(dist||1);if(dist<67&&dot>-.08){e.hp--;e.flash=.14;let shove=13/(dist||1);e.x+=dx*shove;e.y+=dy*shove;hit=true;particles.push({x:e.x,y:e.y,life:.27,max:.27,color:'#fff0a3',n:5});if(e.hp<=0){score+=e.kind==='skeleton'?35:20;let gem=Math.random()<.18;loot.push({x:e.x,y:e.y,type:gem?'gem':'coin',phase:rand(0,6)});for(let n=0;n<7;n++)particles.push({x:e.x,y:e.y,life:rand(.2,.48),max:.48,color:gem?'#71e6d1':'#ffc95c',n:1});enemies.splice(enemies.indexOf(e),1)}}}if(hit&&Math.random()<.2)toast='NICE STRIKE';}
+function update(dt){elapsed+=dt;if(!started||dead)return;player.invuln=Math.max(0,player.invuln-dt);player.attackCd=Math.max(0,player.attackCd-dt);attackFx=Math.max(0,attackFx-dt);hurtFlash=Math.max(0,hurtFlash-dt);toastTime=Math.max(0,toastTime-dt);const input=moveInput(),speed=player.speed*(player.hp<=2?.92:1);player.x+=input.x*speed*dt;player.y+=input.y*speed*dt;if(Math.hypot(input.x,input.y)>.05){player.dirX=input.x;player.dirY=input.y;player.walk+=dt*10}player.x=clamp(player.x,room.x+20,room.x+room.w-20);player.y=clamp(player.y,room.y+20,room.y+room.h-20);
+for(const e of enemies){e.phase+=dt*5;e.hitCd-=dt;e.flash=Math.max(0,e.flash-dt);let dx=player.x-e.x,dy=player.y-e.y,d=Math.hypot(dx,dy)||1;if(d>player.r+e.r-1){e.x+=dx/d*e.speed*dt;e.y+=dy/d*e.speed*dt}if(d<player.r+e.r+2&&e.hitCd<=0&&player.invuln<=0){player.hp--;player.invuln=.9;e.hitCd=.8;hurtFlash=.16;toast='OUCH!';toastTime=.65;for(let i=0;i<8;i++)particles.push({x:player.x,y:player.y,life:.3,max:.3,color:'#ff7267',n:1});if(player.hp<=0){die();return}}}
+for(const p of loot){p.phase+=dt*4;if(Math.hypot(p.x-player.x,p.y-player.y)<27){if(p.type==='coin'){gold++;score+=10;toast='+10 GOLD'}else{score+=75;toast='+75 GEM'}toastTime=.7;p.taken=true}}loot=loot.filter(p=>!p.taken);
+for(const p of particles){p.life-=dt;if(p.n===1){p.x+=rand(-24,24)*dt;p.y+=rand(-30,20)*dt}}particles=particles.filter(p=>p.life>0);
+if(enemies.length===0&&!doorsOpen){clearTimer+=dt;if(clearTimer>.2){doorsOpen=true;toast=roomNo<3?'CHAMBER CLEARED · EXIT OPEN':'CRYPT CLEARED · STAIRS OPEN';toastTime=2.1}}
+if(doorsOpen&&player.x>room.x+room.w-31&&Math.abs(player.y-(room.y+room.h*.5))<48){if(roomNo<3)nextRoom();else{level++;startLevel()}}
+}
+function rect(x,y,w,h,c){ctx.fillStyle=c;ctx.fillRect(Math.round(x),Math.round(y),Math.round(w),Math.round(h))}
+function text(s,x,y,size,color,align='left'){ctx.font=`bold ${size}px ui-monospace, monospace`;ctx.textAlign=align;ctx.textBaseline='middle';ctx.fillStyle=color;ctx.fillText(s,x,y)}
+function drawRoom(){
+// Deep stone surround and a tiled, torch-lit chamber.
+rect(0,0,W,H,'#151b16');rect(0,0,W,92,'#1d261e');rect(12,101,366,580,'#090e0b');
+rect(room.x,room.y,room.w,room.h,'#35392d');
+for(let y=room.y+5,row=0;y<room.y+room.h-4;y+=26,row++){for(let x=room.x+5,col=0;x<room.x+room.w-4;x+=26,col++){let tone=((row*13+col*7)%5);rect(x,y,24,24,['#44473a','#414539','#47493d','#3d4338','#46483b'][tone]);rect(x+1,y+1,22,2,'#555646');if((row*19+col*11)%17===0){rect(x+6,y+14,4,2,'#30372f');rect(x+15,y+7,2,4,'#30372f')}}}
+// Wall blocks, bevels and corner pillars.
+rect(room.x,room.y,room.w,16,'#292f28');rect(room.x,room.y+room.h-16,room.w,16,'#292f28');rect(room.x,room.y,16,room.h,'#292f28');rect(room.x+room.w-16,room.y,16,room.h,'#292f28');
+for(let x=room.x+8;x<room.x+room.w;x+=34){rect(x,room.y+2,30,7,'#535244');rect(x,room.y+room.h-8,30,6,'#4e4e40')}
+for(let y=room.y+8;y<room.y+room.h;y+=34){rect(room.x+2,y,7,30,'#4b4d40');rect(room.x+room.w-8,y,6,30,'#4b4d40')}
+// Stone floor markings and scattered cracks.
+ctx.strokeStyle='#30372e';ctx.lineWidth=2;for(let i=0;i<8;i++){let x=room.x+40+(i*47)%260,y=room.y+48+(i*71)%462;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+7,y+4);ctx.lineTo(x+3,y+10);ctx.stroke()}
+// Exit doorway is always at the east wall, closed until the chamber is clear.
+const dy=room.y+room.h*.5;rect(room.x+room.w-25,dy-40,26,80,'#242920');rect(room.x+room.w-20,dy-34,20,68,doorsOpen?'#8a6337':'#533a2c');rect(room.x+room.w-16,dy-30,16,60,doorsOpen?'#e7b958':'#382d27');
+if(doorsOpen){rect(room.x+room.w-16,dy-26,3,52,'#ffe19a');rect(room.x+room.w-34,dy+37,40,4,'#e5bf62');if(roomNo===3){text('↓',room.x+room.w-8,dy,27,'#fff0ae','center')}}else{for(let k=0;k<3;k++)rect(room.x+room.w-20+k*7,dy-29,3,58,'#81634a');rect(room.x+room.w-24,dy-40,26,4,'#776b52')}
+// Wall torches with simple animated flame.
+for(const ty of [room.y+82,room.y+room.h-83]){rect(room.x+17,ty,5,13,'#89643a');rect(room.x+18,ty-7,4,8,'#ffb847');rect(room.x+19,ty-5+Math.sin(elapsed*8+ty)*2,2,4,'#fff0a1');ctx.globalAlpha=.12;ctx.fillStyle='#ffac40';ctx.beginPath();ctx.arc(room.x+20,ty,52,0,Math.PI*2);ctx.fill();ctx.globalAlpha=1}
+// Decorative rubble along the wall.
+for(const [x,y] of [[room.x+42,room.y+room.h-36],[room.x+room.w-48,room.y+37],[room.x+room.w-48,room.y+room.h-37]]){rect(x,y,12,8,'#292f2a');rect(x+3,y-4,9,7,'#34392e');rect(x+1,y+6,15,3,'#222921')}
+}
+function drawEnemy(e){const bob=Math.sin(e.phase)*2,x=Math.round(e.x),y=Math.round(e.y+bob);ctx.save();ctx.translate(x,y);if(e.flash>0)ctx.globalAlpha=.65+Math.sin(e.flash*70)*.3;
+if(e.kind==='slime'){
+rect(-13,4,26,11,'#17251c');rect(-14,-3,28,12,'#50b877');rect(-11,-9,22,9,'#61d08a');rect(-7,-12,13,5,'#78e39b');rect(-13,4,26,3,'#398f5c');rect(-8,-4,4,4,'#15231d');rect(4,-4,4,4,'#15231d');rect(-7,-3,2,2,'#e6f4ce');rect(5,-3,2,2,'#e6f4ce');rect(-3,4,7,2,'#276444');
+}else{
+rect(-13,10,26,9,'#171c1b');rect(-11,-5,9,16,'#d4cda9');rect(3,-5,9,16,'#c3b994');rect(-14,8,11,5,'#ddd3b1');rect(3,8,12,5,'#c5bd9f');rect(-10,-13,20,16,'#e2d9bd');rect(-12,-16,24,5,'#a6a18a');rect(-8,-19,16,5,'#d9d0b4');rect(-8,-8,5,5,'#a54438');rect(4,-8,5,5,'#a54438');rect(-7,-7,2,2,'#ffbd73');rect(5,-7,2,2,'#ffbd73');rect(-3,-1,6,2,'#7c7562');rect(-17,-2,4,22,'#67482c');rect(-20,-8,10,10,'#b1aa8f');rect(-18,-12,6,5,'#d8cfb3');
+}
+ctx.restore();}
+function drawPlayer(){const bob=Math.sin(player.walk)*1.5,x=Math.round(player.x),y=Math.round(player.y+bob);ctx.save();ctx.translate(x,y);if(player.invuln>0&&Math.floor(elapsed*15)%2)ctx.globalAlpha=.45;
+// shadow, boots, blue tabard and bright steel helmet
+rect(-12,10,24,7,'#171b17');rect(-9,6,7,9,'#302b25');rect(3,6,7,9,'#302b25');rect(-12,-5,24,16,'#405f81');rect(-10,-6,20,7,'#d4d0b8');rect(-7,-16,14,12,'#d9d5bd');rect(-9,-16,18,4,'#9b9c8b');rect(-6,-22,12,6,'#b9b9aa');rect(-5,-12,10,4,'#526579');rect(-3,-11,6,2,'#ece8cc');rect(-2,-4,4,8,'#bc9c52');rect(-1,-1,2,4,'#f2ce75');
+// Sword on the leading side, sweeping during an attack.
+let angle=Math.atan2(player.dirY,player.dirX);ctx.rotate(angle);if(attackFx>0){ctx.strokeStyle='rgba(255,244,184,.85)';ctx.lineWidth=4;ctx.beginPath();ctx.arc(4,0,34,-.9,.8);ctx.stroke();ctx.fillStyle='#fff4c7';ctx.fillRect(15,-3,30,4);ctx.fillStyle='#aab8bc';ctx.fillRect(20,-2,25,2);ctx.fillStyle='#b88b43';ctx.fillRect(13,-6,4,12);ctx.fillStyle='#e6bd64';ctx.fillRect(8,-1,8,3)}else{ctx.fillStyle='#aab8bc';ctx.fillRect(7,-3,22,3);ctx.fillStyle='#eff1d8';ctx.fillRect(9,-2,17,1);ctx.fillStyle='#b88b43';ctx.fillRect(5,-6,3,10);ctx.fillStyle='#674a2c';ctx.fillRect(1,-2,5,3)}ctx.restore();}
+function panel(x,y,w,h){rect(x,y,w,h,'#101611');rect(x+2,y+2,w-4,h-4,'#263126');rect(x+5,y+5,w-10,h-10,'#1b241d');rect(x+6,y+5,w-12,2,'#49513c')}
+function drawHud(){panel(12,9,366,81);text('CRYPTBOUND',24,25,11,'#e5c777');text('LEVEL '+String(level).padStart(2,'0'),365,25,11,'#e5c777','right');text('SCORE',24,48,8,'#929d89');text(score.toLocaleString(),24,68,16,'#f4edcf');text('GOLD',111,48,8,'#929d89');rect(111,62,7,7,'#f5c64c');rect(112,60,5,2,'#ffe79a');text(String(gold).padStart(2,'0'),123,68,15,'#f5d276');text('VITALS',205,48,8,'#929d89');for(let i=0;i<player.maxHp;i++){let x=205+i*31;rect(x,59,25,14,'#121813');if(i<player.hp){rect(x+2,61,21,10,player.hp<=2?'#c75446':'#d24f49');rect(x+4,62,7,3,'#ff9b72');rect(x+13,61,7,3,'#e76a56')}else{rect(x+2,61,21,10,'#393d32')}}}
+function drawControls(){const grad=ctx.createLinearGradient(0,674,0,844);grad.addColorStop(0,'#11171100');grad.addColorStop(.28,'#111711');grad.addColorStop(1,'#111711');ctx.fillStyle=grad;ctx.fillRect(0,674,W,170);ctx.globalAlpha=.72;ctx.fillStyle='#28332b';ctx.beginPath();ctx.arc(84,755,48,0,Math.PI*2);ctx.fill();ctx.strokeStyle='#65715a';ctx.lineWidth=2;ctx.stroke();ctx.globalAlpha=.4;ctx.strokeStyle='#a5a58a';ctx.beginPath();ctx.moveTo(64,755);ctx.lineTo(104,755);ctx.moveTo(84,735);ctx.lineTo(84,775);ctx.stroke();let jx=joy?joy.x:0,jy=joy?joy.y:0;ctx.globalAlpha=.88;ctx.fillStyle='#849078';ctx.beginPath();ctx.arc(84+jx*25,755+jy*25,21,0,Math.PI*2);ctx.fill();ctx.fillStyle='#bdc19a';ctx.beginPath();ctx.arc(79+jx*25,750+jy*25,8,0,Math.PI*2);ctx.fill();ctx.globalAlpha=1;ctx.fillStyle=attackFx>0?'#e4ad55':'#4c3730';ctx.beginPath();ctx.arc(310,753,49,0,Math.PI*2);ctx.fill();ctx.strokeStyle='#bc8b49';ctx.lineWidth=3;ctx.stroke();ctx.fillStyle='#372821';ctx.beginPath();ctx.arc(310,753,39,0,Math.PI*2);ctx.fill();ctx.fillStyle='#e7d6a4';ctx.fillRect(303,731,7,39);ctx.fillRect(294,738,25,6);ctx.fillStyle='#b88b43';ctx.fillRect(300,745,13,4);ctx.fillStyle='#ffdf8a';ctx.fillRect(305,724,3,7);text('STRIKE',310,815,9,'#d7cba4','center');text('MOVE',84,815,9,'#9ba58d','center');if(doorsOpen&&toastTime<=0)text(roomNo<3?'EXIT →':'STAIRS ↓',room.x+room.w-32,room.y+room.h*.5-53,9,'#ffe08c','right')}
+function render(){ctx.setTransform(scale,0,0,scale,0,0);ctx.imageSmoothingEnabled=false;drawRoom();if(started){drawHud();for(const p of loot){let bob=Math.sin(p.phase)*3;if(p.type==='coin'){rect(p.x-6,p.y-4+bob,12,10,'#b67b30');rect(p.x-4,p.y-6+bob,8,11,'#f0bd4d');rect(p.x-2,p.y-4+bob,3,7,'#fff0a0')}else{ctx.fillStyle='#68e4d1';ctx.beginPath();ctx.moveTo(p.x,p.y-9+bob);ctx.lineTo(p.x+7,p.y-1+bob);ctx.lineTo(p.x,p.y+8+bob);ctx.lineTo(p.x-7,p.y-1+bob);ctx.closePath();ctx.fill();rect(p.x-2,p.y-3+bob,3,5,'#c7fff0')}}for(const e of enemies)drawEnemy(e);drawPlayer();for(const p of particles){ctx.globalAlpha=clamp(p.life/p.max,0,1);rect(p.x-2,p.y-2,4,4,p.color)}ctx.globalAlpha=1;drawControls();if(toastTime>0){panel(48,98,294,30);text(toast,195,113,10,'#ffdf8e','center')}if(hurtFlash>0){ctx.globalAlpha=hurtFlash*1.6;rect(room.x,room.y,room.w,room.h,'#dc4640');ctx.globalAlpha=1}}else{drawControls();drawPlayerPreview()}}
+function drawPlayerPreview(){const old=player;if(!player)player=newPlayer();player.x=195;player.y=522;player.dirX=1;player.dirY=0;player.walk=0;attackFx=0;drawPlayer();player=old}
+function coords(e){const r=canvas.getBoundingClientRect();return{x:(e.clientX-r.left)*W/r.width,y:(e.clientY-r.top)*H/r.height}}
+canvas.addEventListener('pointerdown',e=>{e.preventDefault();const p=coords(e);if(p.x<160&&p.y>685){joy={id:e.pointerId,x:0,y:0,cx:84,cy:755};updateJoy(p);canvas.setPointerCapture(e.pointerId)}else if(p.x>240&&p.y>680){attack();canvas.setPointerCapture(e.pointerId)}});
+function updateJoy(p){if(!joy)return;let dx=p.x-joy.cx,dy=p.y-joy.cy,d=Math.hypot(dx,dy),max=33;if(d>max){dx*=max/d;dy*=max/d}joy.x=dx/max;joy.y=dy/max}
+canvas.addEventListener('pointermove',e=>{if(joy&&joy.id===e.pointerId)updateJoy(coords(e))});function endPointer(e){if(joy&&joy.id===e.pointerId)joy=null}canvas.addEventListener('pointerup',endPointer);canvas.addEventListener('pointercancel',endPointer);
+window.addEventListener('keydown',e=>{const k=e.key.toLowerCase();if(['arrowup','arrowdown','arrowleft','arrowright',' '].includes(k))e.preventDefault();keys[e.key]=true;if(k===' '||k==='enter')attack()});window.addEventListener('keyup',e=>keys[e.key]=false);
+function frame(now){const dt=Math.min(.04,(now-lastTime)/1000||0);lastTime=now;update(dt);render();requestAnimationFrame(frame)}requestAnimationFrame(frame);
+})();
+</script>
