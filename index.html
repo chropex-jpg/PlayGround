@@ -37,25 +37,21 @@ const heroStats={Knight:{hp:150,speed:125,cool:.4,damage:24},Archer:{hp:88,speed
 function newPlayer(){let s=heroStats[hero],max=s.hp+meta.talents.hp*20;return{x:room.x+room.w*.36,y:room.y+room.h*.53,r:11,hp:max,maxHp:max,hpChip:max,speed:s.speed*(1+meta.talents.speed*.05),damage:s.damage*(1+meta.talents.damage*.1),cool:s.cool,attackCd:0,attackAnim:0,dirX:1,dirY:0,walk:0,moving:false,invuln:0,shield:meta.talents.shield?3:0,revive:meta.talents.revive>0,armor:meta.talents.iron*2,equipment:{},runDamage:1,runSpeed:1,runGold:1,runMax:0,skillCd:0,skillT:0,skillHold:0,skillReady:.12,orbitShieldT:0,orbitShieldPhase:0,knightShieldReduction:.10,dodgeT:0,dodgeVX:0,dodgeVY:0,archerFirst:true,charged:false,chargeT:0}}
 function menu(){flushGoldFlights();mode='menu';joy=null}
 function startRun(){unlocked();if(!meta.unlocked[hero])hero='Knight';level=1;score=0;runGold=0;boss=null;doorsOpen=false;shots=[];loot=[];particles=[];floaters=[];player=newPlayer();mode='play';enterLevel();last=performance.now()}
-function makeEnemy(kind,x,y,small=false){
+function makeEnemy(kind,x,y,small=false,elite=false){
  const lv=level,stats={knight:[42,39,10],archer:[28,34,9],skeleton:[25,62,8],goblin:[24,40,8],cultist:[34,31,12],orc:[70,34,14],rat:[13,88,6],ogre:[125,22,20],wraith:[38,52,12],shadow:[48,67,14],golem:[145,20,21]},v=stats[kind]||stats.knight;
  let hp=Math.max(1,Math.round(v[0]*(small?.4:1+Math.max(0,lv-1)*.11)));
- const elite=level>=6&&!isBoss()&&Math.random()<.18;
+ elite=elite===true&&level>=6&&!isBoss()&&!small;
  if(elite)hp*=3;
  const baseR=small?8:(kind==='ogre'||kind==='golem'?20:kind==='rat'?8:kind==='wraith'?13:13);
- return{kind,x,y,r:elite?Math.round(baseR*1.3):baseR,hp,maxHp:hp,speed:(v[1]+lv*.85)*(elite?1.05:1),damage:Math.max(3,Math.round(v[2]*(1+(lv-1)*.07)*(elite?1.5:1))),phase:rand(0,7),attack:rand(.4,1.4),flash:0,flinch:0,stagger:0,knockVX:0,knockVY:0,hitSource:'',small,elite,shotCd:rand(.8,1.8),distance:0,dirX:1,dirY:0,stuck:0,stuckVX:1,stuckVY:0,statusT:0,statusCd:0,telegraph:0,reassemble:0,cloudCd:rand(1,3),goldCd:rand(2,4)}
+ return{kind,x,y,r:elite?Math.round(baseR*1.3):baseR,hp,maxHp:hp,speed:(v[1]+lv*.85)*(elite?1.05:1),damage:Math.max(3,Math.round(v[2]*(1+(lv-1)*.07)*(elite?1.5:1))),phase:rand(0,7),attack:rand(.4,1.4),flash:0,flinch:0,stagger:0,knockVX:0,knockVY:0,hitSource:'',small,elite,poisonT:0,poisonCd:0,poisonDmg:0,shotCd:rand(.8,1.8),distance:0,dirX:1,dirY:0,stuck:0,stuckVX:1,stuckVY:0,statusT:0,statusCd:0,telegraph:0,reassemble:0,cloudCd:rand(1,3),goldCd:rand(2,4)}
 }
 function pickKind(){
- let opts=['knight','knight','skeleton'];
- if(level>=3)opts.push('goblin','goblin');
- if(level>=5)opts.push('rat');
- if(level>=6)opts.push('archer','archer');
- if(level>=7)opts.push('ogre');
- if(level>=9)opts.push('cultist','cultist');
- if(level>=11)opts.push('orc','wraith');
- if(level>=16)opts.push('shadow','shadow');
- if(level>=21)opts.push('golem');
- return opts[Math.floor(Math.random()*opts.length)]
+ const pool=[['knight',3],['skeleton',2],['goblin',2],['rat',1],['archer',0],['ogre',0],['cultist',0],['orc',0],['wraith',0],['shadow',0],['golem',0]];
+ const unlock=[[3,'goblin'],[5,'rat'],[6,'archer'],[7,'ogre'],[9,'cultist'],[11,'orc'],[11,'wraith'],[16,'shadow'],[21,'golem']];
+ for(const [floor,kind] of unlock){const weight=clamp((level-floor+1)/4,0,1)*(kind==='archer'||kind==='shadow'?2:1);pool.find(p=>p[0]===kind)[1]=weight}
+ const total=pool.reduce((sum,p)=>sum+p[1],0);let roll=Math.random()*total;
+ for(const [kind,weight] of pool){roll-=weight;if(roll<0)return kind}
+ return 'knight'
 }
 function enterLevel(){enemies=[];shots=[];loot=[];boss=null;doorsOpen=false;props=[];cover=[];traps=[];chest=null;fountain=null;shrine=null;equipPopup=null;blessingPopup=false;shopOpen=false;shopEquipment=null;shopEquipmentBought=false;campSparks=[];player.x=room.x+room.w*.28;player.y=room.y+room.h*.54;player.invuln=.5;
   if(isShop()){player.x=room.x+room.w*.28;player.y=room.y+room.h*.82;shopEquipment=equipmentDrop();merchantLine=Math.floor(Math.random()*4);merchantLineTimer=rand(3,5);shopScroll=0;toast='A SAFE CAMP · MERCHANT AWAITS';toastT=2.2;return}
@@ -63,22 +59,28 @@ function enterLevel(){enemies=[];shots=[];loot=[];boss=null;doorsOpen=false;prop
   for(let i=0;i<2;i++){let x=rand(room.x+60,room.x+room.w-60),y=rand(room.y+70,room.y+room.h-70);if(Math.hypot(x-player.x,y-player.y)<110){x=room.x+room.w*.73;y=room.y+room.h*.68}cover.push({kind:i?'pillar':'wall',x,y,w:i?24:56,h:i?34:18})}
   chest={x:room.x+room.w*.78,y:room.y+room.h*.78,opened:false,openT:0};if(level%4===0)fountain={x:room.x+room.w*.16,y:room.y+room.h*.23,used:false};if(level%3===0)shrine={x:room.x+room.w*.18,y:room.y+room.h*.78,used:false};if(level>=4)for(let i=0;i<Math.min(3,1+Math.floor((level-4)/4));i++)traps.push({x:rand(room.x+60,room.x+room.w-60),y:rand(room.y+80,room.y+room.h-80),phase:rand(0,2),active:false});
   if(isShop()){toast='MERCHANT · SPEND GOLD';toastT=2;return}if(isBoss()){let c=cycle(),hp=Math.round(650*c+level*24);boss={name:bossNames[(c-1)%5],x:room.x+room.w*.72,y:room.y+room.h*.46,r:34,hp,maxHp:hp,damage:15+c*4,speed:42+c*4,phase:rand(0,8),timer:1.4,mode:'stalk',flash:0,charge:0};toast=boss.name.toUpperCase()+' AWAITS';toastT=2.6;sound('roar');return}
- let count=Math.min(16,3+Math.floor(level*.58)+Math.floor(cycle()*.75));
- let ranged=['archer','cultist','wraith'];
- for(let i=0;i<count;i++){
-  let kind=pickKind(),isRanged=ranged.includes(kind),x=room.x+room.w*.72,y=room.y+room.h*.33,placed=false;
+ const count=Math.min(16,3+Math.floor(level*.58)+Math.floor(cycle()*.75)),ranged=['archer','cultist','wraith'];
+ const power={knight:1,skeleton:1,goblin:1,rat:.85,archer:1.15,cultist:1.15,wraith:1.25,orc:1.5,ogre:1.65,shadow:1.4,golem:1.8};
+ const budget=count*(1+Math.min(.35,Math.max(0,level-5)*.012)),kinds=[];let spent=0;
+ for(let i=0;i<count;i++){let kind=pickKind();kinds.push(kind);spent+=power[kind]||1}
+ while(kinds.length<18&&budget-spent>=1){let kind=pickKind();if((power[kind]||1)>budget-spent)kind='knight';kinds.push(kind);spent+=power[kind]||1}
+ if(!kinds.some(k=>!ranged.includes(k)))kinds[0]='knight';
+ const eliteCandidates=kinds.map((kind,i)=>!ranged.includes(kind)?i:-1).filter(i=>i>=0);
+ const eliteIndex=level>=6&&eliteCandidates.length?eliteCandidates[Math.floor(Math.random()*eliteCandidates.length)]:-1;
+ for(let i=0;i<kinds.length;i++){
+  let kind=kinds[i],isRanged=ranged.includes(kind),x=room.x+room.w*.72,y=room.y+room.h*.33,placed=false;
   for(let attempt=0;attempt<40&&!placed;attempt++){
    x=rand(room.x+70,room.x+room.w-70);y=rand(room.y+80,room.y+room.h-78);
    if(isRanged&&x<player.x+35)x=player.x+rand(45,75);
-   if(Math.hypot(x-player.x,y-player.y)>105&&!blocked(x,y,18)&&!props.some(o=>Math.hypot(x-o.x,y-o.y)<o.r+18)&&!enemies.some(e=>Math.hypot(x-e.x,y-e.y)<34)&&(!isRanged||!enemies.some(q=>q.kind!=='archer'&&q.kind!=='cultist'&&q.kind!=='wraith'&&Math.hypot(x-q.x,y-q.y)<75)))placed=true
+   if(Math.hypot(x-player.x,y-player.y)>105&&!blocked(x,y,18)&&!props.some(o=>Math.hypot(x-o.x,y-o.y)<o.r+18)&&!enemies.some(e=>Math.hypot(x-e.x,y-e.y)<34)&&(!isRanged||!enemies.some(q=>!ranged.includes(q.kind)&&Math.hypot(x-q.x,y-q.y)<75)))placed=true
   }
   if(!placed){
-   if(isRanged){kind=pickKind();while(ranged.includes(kind))kind=pickKind()}
+   if(isRanged)kind='knight';
    let fallbackPlaced=false;
    for(let attempt=0;attempt<40&&!fallbackPlaced;attempt++){x=rand(room.x+70,room.x+room.w-70);y=rand(room.y+80,room.y+room.h-78);if(Math.hypot(x-player.x,y-player.y)>105&&!blocked(x,y,18)&&!props.some(o=>Math.hypot(x-o.x,y-o.y)<o.r+18)&&!enemies.some(e=>Math.hypot(x-e.x,y-e.y)<34))fallbackPlaced=true}
    if(!fallbackPlaced){x=room.x+room.w*.72;y=room.y+room.h*.33}
   }
-  let e=makeEnemy(kind,x,y);e.stuck=0;e.stuckVX=1;e.stuckVY=0;enemies.push(e)
+  let e=makeEnemy(kind,x,y,false,i===eliteIndex);e.stuck=0;e.stuckVX=1;e.stuckVY=0;enemies.push(e)
  }
 }
 function blocked(x,y,r=0){return cover.some(o=>x+r>o.x-o.w/2&&x-r<o.x+o.w/2&&y+r>o.y-o.h/2&&y-r<o.y+o.h/2)}
@@ -104,12 +106,12 @@ function hurtPlayer(dmg,sourceX=null,sourceY=null){if(player.invuln>0)return;
 function dropCoin(x,y,value=1){loot.push({type:'coin',x,y,value,phase:rand(0,6),life:24})}
 function killEnemy(e){let idx=enemies.indexOf(e);if(idx<0)return;
  if(e.kind==='skeleton'&&!e.small&&!e.reassembled&&Math.random()<.45){
-  enemies.splice(idx,1);bonePiles.push({x:e.x,y:e.y,t:0,life:8,reassemble:1,hp:e.maxHp*.55,elite:e.elite});return
+  enemies.splice(idx,1);bonePiles.push({x:e.x,y:e.y,t:0,life:3,reassemble:1,hp:e.maxHp*.55,elite:e.elite});return
  }
  enemies.splice(idx,1);score+=e.kind==='ogre'||e.kind==='golem'?60:e.kind==='skeleton'?35:20;
  let amt=Math.max(1,Math.ceil((2+level*.35)*(1+meta.talents.gold*.1)*(player.runGold||1)*(e.elite?3:1)));
  dropCoin(e.x,e.y,amt);if(e.elite){loot.push({type:'gem',x:e.x+rand(-8,8),y:e.y-5,value:1,phase:rand(0,6),life:24});try{let item=equipmentDrop();if(item&&['Weapon','Armor','Ring','Boots'].includes(item.type)&&typeof item.names==='string'){loot.push({type:'eliteEquipment',x:e.x+rand(-14,14),y:e.y-12,item,phase:rand(0,6),life:24})}}catch(_){}}
- if(Math.random()<.025)loot.push({type:'gem',x:e.x+8,y:e.y-3,value:1,phase:rand(0,6),life:24});combo=comboTimer>0?combo+1:1;comboTimer=2.2;comboTextT=1.5;hitStop=Math.max(hitStop,rand(.04,.07));shake=Math.max(shake,2.2);if(e.kind==='skeleton'){bonePiles.push({x:e.x,y:e.y,t:0,life:8});sound('bone')}else sound('death',1+Math.min(combo,8)*.04);if(e.kind==='wraith'){for(let i=0;i<14;i++)addParticle({x:e.x,y:e.y,vx:rand(-60,60),vy:rand(-110,5),life:.72,max:.72,color:'#9de8ed'})}else{deaths.push({kind:e.kind,x:e.x,y:e.y,t:0,life:e.kind==='ogre'?1.15:.8,dir:e.dirX<0?-1:1});for(let i=0;i<10;i++)addParticle({x:e.x,y:e.y,vx:rand(-85,85),vy:rand(-95,15),life:.42,max:.42,color:e.kind==='skeleton'?'#d7cfb1':'#ffdc8a'})}}
+ if(Math.random()<.025)loot.push({type:'gem',x:e.x+8,y:e.y-3,value:1,phase:rand(0,6),life:24});combo=comboTimer>0?combo+1:1;comboTimer=2.2;comboTextT=1.5;hitStop=Math.max(hitStop,rand(.04,.07));shake=Math.max(shake,2.2);if(e.kind==='skeleton'){bonePiles.push({x:e.x,y:e.y,t:0,life:3});sound('bone')}else sound('death',1+Math.min(combo,8)*.04);if(e.kind==='wraith'){for(let i=0;i<14;i++)addParticle({x:e.x,y:e.y,vx:rand(-60,60),vy:rand(-110,5),life:.72,max:.72,color:'#9de8ed'})}else{deaths.push({kind:e.kind,x:e.x,y:e.y,t:0,life:e.kind==='ogre'?1.15:.8,dir:e.dirX<0?-1:1});for(let i=0;i<10;i++)addParticle({x:e.x,y:e.y,vx:rand(-85,85),vy:rand(-95,15),life:.42,max:.42,color:e.kind==='skeleton'?'#d7cfb1':'#ffdc8a'})}}
 function damageEnemy(e,dmg,source={}){if(!e||e.hp<=0)return;let isBoss=boss===e,critical=source.critical===true||(source.critical!==false&&Math.random()<.1);
  let amount=Math.max(1,Math.round(dmg*(critical?2:1)));
  if(e.kind==='knight'){
@@ -119,7 +121,7 @@ function damageEnemy(e,dmg,source={}){if(!e||e.hp<=0)return;let isBoss=boss===e,
   if(side<.95)amount=Math.max(1,Math.round(amount*.5));
  }
  if(e.kind==='golem'){
-  amount=Math.max(1,Math.round(amount*(source.type==='magic'||source.type==='barrel'?1.5:source.type==='arrow'?1:source.type==='sword'?.4:.75)));
+  amount=Math.max(1,Math.round(amount*(source.type==='magic'||source.type==='barrel'?1.5:source.type==='arrow'?1:.75)));
  }
  e.hp-=amount;e.flash=.19;e.hitSource=source.type||'sword';if(isBoss){shake=Math.max(shake,3);hitStop=Math.max(hitStop,.025)}else{let resist=e.kind==='ogre'||e.kind==='brute'||e.kind==='golem'? .2:e.kind==='knight'? .5:1,base=source.force??(source.type==='magic'?170:source.type==='arrow'?34:source.type==='barrel'?145:112),force=base*resist*(source.type==='sword'?1.1:1)*(1+heavyBlows*.25),dx=source.dx,dy=source.dy;if(source.x!=null&&source.y!=null){dx=e.x-source.x;dy=e.y-source.y}if(dx==null||dy==null){dx=e.x-player.x;dy=e.y-player.y}let d=Math.hypot(dx,dy)||1;e.knockVX=clamp(dx/d*force,-190,190);e.knockVY=clamp(dy/d*force,-190,190);e.stagger=rand(.15,.30)*resist;e.flinch=.18}addFloater(e.x,e.y-14,(critical?'CRIT ':'')+amount,critical?'#ffcf72':amount>=40?'#fff0a1':'#ffffff',critical?13:11,.7);sound(critical?'crit':source.type==='magic'?'magicHit':source.type==='arrow'?'arrowHit':source.type==='barrel'?'heavyHit':'hit');if(!isBoss)for(let i=0;i<(critical?11:6);i++)addParticle({x:e.x,y:e.y-5,vx:rand(-80,80),vy:rand(-95,25),life:.32,max:.32,color:critical?'#ffd36e':source.type==='magic'?'#9ce9ff':'#fff0a1'});if(e.hp<=0){if(isBoss){bossDefeated();return}killEnemy(e)}}
 function bossDefeated(){let b=boss;boss=null;doorsOpen=true;levelBannerT=2.4;score+=500*cycle();meta.firstBoss=true;unlocked();const g=35*cycle()+Math.floor(level*1.5);dropCoin(b.x,b.y,g);for(let i=0;i<1+Math.floor(Math.random()*3);i++)loot.push({type:'gem',x:b.x+rand(-28,28),y:b.y+rand(-22,22),value:1,phase:rand(0,6),life:30});deaths.push({kind:'boss',x:b.x,y:b.y,t:0,life:1.6,dir:1});toast='BOSS SLAIN · CHEST CLAIMED';toastT=2.5;sound('clear');shake=12;hitStop=Math.max(hitStop,.15);for(let i=0;i<36;i++)addParticle({x:b.x,y:b.y,vx:rand(-150,150),vy:rand(-150,60),life:.8,max:.8,color:i%3?'#ffd66f':'#9ce9ff'})}
