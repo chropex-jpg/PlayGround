@@ -131,7 +131,14 @@ function enterLevel(){choiceOpen=false;enemies=[];shots=[];loot=[];boss=null;doo
   const rng=()=>rand(0,1000)/1000;
   const slot=(gx,gy)=>({x:room.x+44+gx*70,y:room.y+72+gy*68});
   const ranged=['archer','cultist','wraith'];
-  let arena;
+  const count=Math.min(16,3+Math.floor(level*.58)+Math.floor(cycle()*.75));
+  const power={knight:1,skeleton:1,goblin:1,rat:.85,archer:1.15,cultist:1.15,wraith:1.25,orc:1.5,ogre:1.65,shadow:1.4,golem:1.8};
+  const budget=count*(1+Math.min(.35,Math.max(0,level-5)*.012)),kinds=[];let spent=0;
+  for(let i=0;i<count;i++){let kind=pickKind();kinds.push(kind);spent+=power[kind]||1}
+  while(kinds.length<18&&budget-spent>=1){let kind=pickKind();if((power[kind]||1)>budget-spent)kind='knight';kinds.push(kind);spent+=power[kind]||1}
+  if(!kinds.some(k=>!ranged.includes(k)))kinds[0]='knight';
+  const arenaComposition=kinds.map(kind=>({ranged:ranged.includes(kind),fast:['rat','goblin','shadow'].includes(kind)}));
+  const arena=generateArena(arenaComposition,isBoss(),rng);
   const cell=p=>({x:room.x+16+p[0]*(room.w-32)/23,y:room.y+18+p[1]*(room.h-36)/11});
   const isOpen=(x,y,r=22)=>x>room.x+48&&x<room.x+room.w-55&&y>room.y+55&&y<room.y+room.h-55&&!blocked(x,y,r)&&!props.some(o=>Math.hypot(x-o.x,y-o.y)<o.r+r)&&Math.hypot(x-player.x,y-player.y)>82;
   for(let i=0;i<4+Math.min(4,Math.floor(level/5));i++){for(let attempt=0;attempt<30;attempt++){const p=slot(1+Math.floor(rng()*9),1+Math.floor(rng()*4));if(isOpen(p.x,p.y,14)){props.push({kind:rng()<.14?'redbarrel':rng()<.58?'barrel':'bush',x:p.x,y:p.y,hp:2,r:11});break}}}
@@ -144,14 +151,6 @@ function enterLevel(){choiceOpen=false;enemies=[];shots=[];loot=[];boss=null;doo
   if(level%3===0){const shrinePos=cell(arena.shrine);shrine={x:shrinePos.x,y:shrinePos.y,used:false};if(blocked(shrine.x,shrine.y,18))shrine=null}
   if(level>=4)for(let i=0;i<Math.min(3,1+Math.floor((level-4)/4));i++){let tx,ty;for(let attempt=0;attempt<30;attempt++){tx=rand(room.x+110,room.x+room.w-110);ty=rand(room.y+100,room.y+room.h-100);if(!blocked(tx,ty,18)&&Math.hypot(tx-player.x,ty-player.y)>82){traps.push({x:tx,y:ty,phase:rand(0,2),active:false});break}}}
   if(isShop()){toast='MERCHANT · SPEND GOLD';toastT=2;return}if(isBoss()){let roster={5:['Crypt Warden',900,18,34,70],10:['Giant Toad',1450,22,38,82],15:['Skeleton Head',2100,26,42,94],20:['Black Knight',2850,30,46,106],25:['Dragon of the Deep',3600,34,50,118]},v=roster[level];boss={name:v[0],x:room.x+room.w*.72,y:room.y+room.h*.46,r:v[4]*.5,hp:Math.round(v[1]*dungeonEnemyScale()),maxHp:Math.round(v[1]*dungeonEnemyScale()),damage:Math.round(v[2]*dungeonEnemyScale()),speed:v[3],phase:rand(0,8),timer:2.2,mode:'stalk',flash:0,charge:0,telegraph:0,recovery:0,recoveryDamage:false,enrage:(level===20||level===25),summonCd:0,summonCount:0,summonCap:level===5?2:(level===25?2:3),summonAtOnce:level===5?1:2,summonCooldown:level===5?15:12,pattern:0,patternShot:0,patternDir:0};toast=boss.name.toUpperCase()+' AWAITS';toastT=2.6;sound('roar');return}
- const count=Math.min(16,3+Math.floor(level*.58)+Math.floor(cycle()*.75));
- const power={knight:1,skeleton:1,goblin:1,rat:.85,archer:1.15,cultist:1.15,wraith:1.25,orc:1.5,ogre:1.65,shadow:1.4,golem:1.8};
- const budget=count*(1+Math.min(.35,Math.max(0,level-5)*.012)),kinds=[];let spent=0;
- for(let i=0;i<count;i++){let kind=pickKind();kinds.push(kind);spent+=power[kind]||1}
- while(kinds.length<18&&budget-spent>=1){let kind=pickKind();if((power[kind]||1)>budget-spent)kind='knight';kinds.push(kind);spent+=power[kind]||1}
- if(!kinds.some(k=>!ranged.includes(k)))kinds[0]='knight';
- const arenaComposition=kinds.map(kind=>({ranged:ranged.includes(kind),fast:['rat','goblin','shadow'].includes(kind)}));
- arena=generateArena(arenaComposition,isBoss(),rng);
  for(const obstacle of arena.obstacles){const p=cell(obstacle.cell),pillar=obstacle.kind==='pillar',wall=obstacle.kind==='lowWall';cover.push({kind:obstacle.kind,x:p.x,y:p.y,w:pillar?24:wall?30:22,h:pillar?34:wall?18:22})}
  const eliteCandidates=kinds.map((kind,i)=>!ranged.includes(kind)?i:-1).filter(i=>i>=0);
  const eliteIndex=level>=6&&eliteCandidates.length?eliteCandidates[Math.floor(Math.random()*eliteCandidates.length)]:-1;
