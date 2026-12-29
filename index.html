@@ -111,18 +111,19 @@ function pickKind(){
  for(const [kind,weight] of pool){roll-=weight;if(roll<0)return kind}
  return 'knight'
 }
-const AT={cover:{p:[[6,2],[6,5],[6,8],[11,3],[11,7],[16,2],[16,5],[16,8]],w:[[8,4],[8,6],[13,5],[18,4],[18,6]],d:[[4,3],[4,7],[9,2],[9,9],[14,3],[14,8],[19,7]],c:[20,2],f:[20,9],s:[3,1]},
- narrow:{p:[[11,1],[11,10],[16,2],[16,9]],w:[[11,2],[11,3],[11,4],[11,7],[11,8],[11,9],[6,5],[17,5]],d:[[4,2],[4,9],[8,7],[14,4],[19,3],[19,8]],c:[20,2],f:[3,9],s:[3,1]},
- open:{p:[[4,1],[4,10],[19,1],[19,10]],w:[[7,1],[16,10]],d:[[3,5],[20,5],[8,10],[15,1]],c:[20,2],f:[3,9],s:[3,1]},
- corners:{p:[[4,2],[19,2],[4,9],[19,9],[11,5]],w:[[5,3],[18,3],[5,8],[18,8]],d:[[6,2],[17,9],[8,8],[15,3],[11,2],[11,9]],c:[20,2],f:[3,9],s:[3,1]}};
-function arenaTemplate(en,boss){if(boss)return'open';let r=en.filter(e=>e.ranged).length,m=en.filter(e=>!e.ranged&&!e.fast).length,f=en.filter(e=>e.fast).length;if(r&&r>=m&&r>=f)return'cover';if(m>=r&&m>=f)return'narrow';if(f>r&&f>m)return'open';return'corners'}
-function arenaPath(a){let b=new Set(a.obstacles.map(o=>o.cell.join())),seen=new Set(['0,5']),q=[[0,5]];while(q.length){let[x,y]=q.shift();if(x==23&&y==5)return true;for(let[dx,dy]of[[1,0],[-1,0],[0,1],[0,-1]]){let nx=x+dx,ny=y+dy,k=nx+','+ny;if(nx<0||nx>23||ny<0||ny>11||b.has(k)||seen.has(k))continue;seen.add(k);q.push([nx,ny]);}}return false;}
-function generateArena(en,boss,rand){let name=arenaTemplate(en,boss),t=AT[name],mx=rand()<.5,my=rand()<.5,map=p=>[mx?23-p[0]:p[0],my?11-p[1]:p[1]],kinds=['bush','brokenWall','barrel','barrel','bush','explosiveBarrel'],o=[];
-t.p.forEach(p=>o.push({kind:'pillar',cell:map(p),blocksMove:1,blocksProjectiles:1}));
-t.w.forEach(p=>o.push({kind:'lowWall',cell:map(p),blocksMove:1}));
-t.d.forEach(p=>{let k=kinds[Math.floor(rand()*6)];o.push({kind:k,cell:map(p),blocksMove:1,destructible:1,hp:k=='explosiveBarrel'?1:3});});
-let a={template:name,obstacles:o,chest:map(t.c),fountain:rand()<.25?map(t.f):null,shrine:map(t.s)};
-if(boss)a.obstacles=a.obstacles.filter(x=>x.kind=='pillar').slice(0,4);
+const AT={cover:{f:[['pillar',5,1,2,2],['pillar',5,9,2,2],['pillar',17,1,2,2],['pillar',17,9,2,2],['lowWall',10,2,1,3],['lowWall',13,7,1,3],['lowWall',10,7,4,1]],d:[['bush',3,5,2,2],['barrel',19,5,2,2],['brokenWall',11,4,2,1]],c:[20,2],fo:[20,9],s:[3,1]},
+narrow:{f:[['lowWall',11,0,2,4],['lowWall',11,8,2,4],['pillar',5,2,2,2],['pillar',17,8,2,2]],d:[['bush',4,8,2,2],['barrel',18,2,2,2],['brokenWall',7,5,2,1]],c:[20,2],fo:[3,9],s:[3,1]},
+open:{f:[['pillar',3,1,2,2],['pillar',19,1,2,2],['pillar',3,9,2,2],['pillar',19,9,2,2]],d:[['bush',11,1,2,1],['barrel',11,10,2,1]],c:[20,5],fo:[3,5],s:[11,0]},
+corners:{f:[['pillar',4,2,2,2],['pillar',18,2,2,2],['pillar',4,8,2,2],['pillar',18,8,2,2],['lowWall',10,5,4,2]],d:[['bush',7,2,2,2],['barrel',15,8,2,2],['brokenWall',15,2,2,1]],c:[20,5],fo:[3,5],s:[11,0]}};
+function arenaTemplate(en,boss){if(boss)return'open';let r=en.filter(e=>e.ranged).length,m=en.filter(e=>!e.ranged&&!e.fast).length,f=en.filter(e=>e.fast).length;if(r&&r>=m&&r>=f)return'cover';if(m>=r&&m>=f)return'narrow';if(f>r&&f>m)return'open';return'corners';}
+function arenaCells(o){let c=[];for(let x=o.x;x<o.x+o.w;x++)for(let y=o.y;y<o.y+o.h;y++)c.push(x+','+y);return c;}
+function arenaPath(a){let b=new Set();a.obstacles.forEach(o=>arenaCells(o).forEach(k=>b.add(k)));let seen=new Set(['0,5']),q=[[0,5]];while(q.length){let[x,y]=q.shift();if(x==23&&y==5)return true;for(let[dx,dy]of[[1,0],[-1,0],[0,1],[0,-1]]){let nx=x+dx,ny=y+dy,k=nx+','+ny;if(nx<0||nx>23||ny<0||ny>11||b.has(k)||seen.has(k))continue;seen.add(k);q.push([nx,ny]);}}return false;}
+function generateArena(en,boss,rand){let name=arenaTemplate(en,boss),t=AT[name],mx=rand()<.5,my=rand()<.5;
+let mapF=f=>{let[k,x,y,w,h]=f;return{kind:k,x:mx?24-x-w:x,y:my?12-y-h:y,w,h,blocksMove:1,blocksProjectiles:k=='pillar'?1:0};};
+let mapP=p=>[mx?23-p[0]:p[0],my?11-p[1]:p[1]];
+let o=t.f.map(mapF);t.d.forEach(f=>{let ob=mapF(f);ob.destructible=1;ob.hp=3;o.push(ob);});
+let a={template:name,obstacles:o,chest:mapP(t.c),fountain:rand()<.25?mapP(t.fo):null,shrine:mapP(t.s)};
+if(boss)a.obstacles=a.obstacles.filter(x=>x.kind=='pillar');
 if(!arenaPath(a))a.obstacles=a.obstacles.filter(x=>!x.destructible);
 return a;}
 function enterLevel(){choiceOpen=false;enemies=[];shots=[];loot=[];boss=null;doorsOpen=false;props=[];cover=[];traps=[];chest=null;fountain=null;shrine=null;equipPopup=null;blessingPopup=false;blessingChoices=[];blessingPopupChoice=false;shopOpen=false;shopEquipment=null;shopEquipmentBought=false;campSparks=[];floorDamaged=false;floorCleanCounted=false;shopSaleIndex=isShop()?Math.floor(Math.random()*offers.length):-1;addAchievement('floors',1);updateRunRecords();player.x=room.x+room.w*.28;player.y=room.y+room.h*.54;player.invuln=.5;
@@ -140,6 +141,9 @@ function enterLevel(){choiceOpen=false;enemies=[];shots=[];loot=[];boss=null;doo
   const arenaComposition=kinds.map(kind=>({ranged:ranged.includes(kind),fast:['rat','goblin','shadow'].includes(kind)}));
   const arena=generateArena(arenaComposition,isBoss(),rng);
   const cell=p=>({x:room.x+16+p[0]*(room.w-32)/23,y:room.y+18+p[1]*(room.h-36)/11});
+  for(const obstacle of arena.obstacles){const gx0=obstacle.x,gy0=obstacle.y,gw=obstacle.w,gh=obstacle.h;
+   const p0=cell([gx0,gy0]),p1=cell([gx0+gw,gy0+gh]);
+   cover.push({kind:obstacle.kind,x:(p0.x+p1.x)/2,y:(p0.y+p1.y)/2,w:Math.abs(p1.x-p0.x),h:Math.abs(p1.y-p0.y),destructible:obstacle.destructible||0,hp:obstacle.hp||0,blocksMove:obstacle.blocksMove||0,blocksProjectiles:obstacle.blocksProjectiles||0})}
   const isOpen=(x,y,r=22)=>x>room.x+48&&x<room.x+room.w-55&&y>room.y+55&&y<room.y+room.h-55&&!blocked(x,y,r)&&!props.some(o=>Math.hypot(x-o.x,y-o.y)<o.r+r)&&Math.hypot(x-player.x,y-player.y)>82;
   for(let i=0;i<4+Math.min(4,Math.floor(level/5));i++){for(let attempt=0;attempt<30;attempt++){const p=slot(1+Math.floor(rng()*9),1+Math.floor(rng()*4));if(isOpen(p.x,p.y,14)){props.push({kind:rng()<.14?'redbarrel':rng()<.58?'barrel':'bush',x:p.x,y:p.y,hp:2,r:11});break}}}
   for(let i=0;i<2+Math.min(3,Math.floor(level/6));i++){for(let attempt=0;attempt<30;attempt++){const p=slot(1+Math.floor(rng()*9),1+Math.floor(rng()*4));if(isOpen(p.x,p.y,13)){props.push({kind:rng()<.5?'crate':'brokenwall',x:p.x,y:p.y,hp:2,r:11});break}}}
@@ -151,7 +155,6 @@ function enterLevel(){choiceOpen=false;enemies=[];shots=[];loot=[];boss=null;doo
   if(level%3===0){const shrinePos=cell(arena.shrine);shrine={x:shrinePos.x,y:shrinePos.y,used:false};if(blocked(shrine.x,shrine.y,18))shrine=null}
   if(level>=4)for(let i=0;i<Math.min(3,1+Math.floor((level-4)/4));i++){let tx,ty;for(let attempt=0;attempt<30;attempt++){tx=rand(room.x+110,room.x+room.w-110);ty=rand(room.y+100,room.y+room.h-100);if(!blocked(tx,ty,18)&&Math.hypot(tx-player.x,ty-player.y)>82){traps.push({x:tx,y:ty,phase:rand(0,2),active:false});break}}}
   if(isShop()){toast='MERCHANT · SPEND GOLD';toastT=2;return}if(isBoss()){let roster={5:['Crypt Warden',900,18,34,70],10:['Giant Toad',1450,22,38,82],15:['Skeleton Head',2100,26,42,94],20:['Black Knight',2850,30,46,106],25:['Dragon of the Deep',3600,34,50,118]},v=roster[level];boss={name:v[0],x:room.x+room.w*.72,y:room.y+room.h*.46,r:v[4]*.5,hp:Math.round(v[1]*dungeonEnemyScale()),maxHp:Math.round(v[1]*dungeonEnemyScale()),damage:Math.round(v[2]*dungeonEnemyScale()),speed:v[3],phase:rand(0,8),timer:2.2,mode:'stalk',flash:0,charge:0,telegraph:0,recovery:0,recoveryDamage:false,enrage:(level===20||level===25),summonCd:0,summonCount:0,summonCap:level===5?2:(level===25?2:3),summonAtOnce:level===5?1:2,summonCooldown:level===5?15:12,pattern:0,patternShot:0,patternDir:0};toast=boss.name.toUpperCase()+' AWAITS';toastT=2.6;sound('roar');return}
- for(const obstacle of arena.obstacles){const p=cell(obstacle.cell),pillar=obstacle.kind==='pillar',wall=obstacle.kind==='lowWall';cover.push({kind:obstacle.kind,x:p.x,y:p.y,w:pillar?24:wall?30:22,h:pillar?34:wall?18:22})}
  const eliteCandidates=kinds.map((kind,i)=>!ranged.includes(kind)?i:-1).filter(i=>i>=0);
  const eliteIndex=level>=6&&eliteCandidates.length?eliteCandidates[Math.floor(Math.random()*eliteCandidates.length)]:-1;
  for(let i=0;i<kinds.length;i++){
