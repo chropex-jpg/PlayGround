@@ -428,65 +428,98 @@ function drawCompletion(){rect(0,0,W,H,'#101811');rect(0,0,W,96,'#1d261e');txt('
 function point(e){const r=canvas.getBoundingClientRect();const t=e.touches&&e.touches[0]?e.touches[0]:e;return{x:(t.clientX-r.left)*W/r.width,y:(t.clientY-r.top)*H/r.height,id:e.pointerId||t.identifier||0}}
 function hit(x,y,a,b,w,h){return x>=a&&x<=a+w&&y>=b&&y<=b+h}
 
-canvas.addEventListener('pointerdown',e=>{e.preventDefault();if(portraitMode)return;const p=point(e);canvas.setPointerCapture?.(e.pointerId);
-  if(mode==='briefing'){if(hit(p.x,p.y,367,413,226,48)){if(briefingCard===1)briefingCard=2;else{mode='play';last=performance.now()}}return}
-   if(mode==='menu'){
-     if(menuScreen==='dungeons'){
-       if(hit(p.x,p.y,367,476,226,44)){menuScreen='main';dungeonDrag=null;return}
-       if(hit(p.x,p.y,36,96,888,350)){dungeonDrag={id:e.pointerId||p.id,y:p.y,scroll:dungeonScroll,startX:p.x,startY:p.y,moved:false};return}
-       return
-     }
-     if(menuScreen==='hero'){
-       if(hit(p.x,p.y,367,476,226,44)){menuScreen='main';return}
-       const cards=[{x:300,n:'Knight'},{x:426,n:'Archer'},{x:552,n:'Mage'}];for(const c of cards)if(hit(p.x,p.y,c.x,112,108,314)&&meta.unlocked[c.n])hero=c.n;
-       return
-     }
-     if(hit(p.x,p.y,357,210,246,72)){menuScreen='dungeons';dungeonScroll=0;return}
-     if(hit(p.x,p.y,190,324,170,58)){menuScreen='hero';return}
-     if(hit(p.x,p.y,395,324,170,58)){mode='stronghold';return}
-     if(hit(p.x,p.y,600,324,170,58)){mode='achievements';achievementScroll=0;return}
-     if(hit(p.x,p.y,367,424,226,44)){if(meta.dungeonProgress.unlocked[selectedDungeon-1])startRun();else{menuScreen='dungeons';dungeonScroll=0}return}
-     if(hit(p.x,p.y,367,476,226,44))mute=!mute;
-     return
-   }
-  if(mode==='achievements'){if(hit(p.x,p.y,367,500,226,34)){mode='menu';achievementDrag=null;return}if(hit(p.x,p.y,92,96,776,344)){achievementDrag={id:e.pointerId||p.id,y:p.y,scroll:achievementScroll,startX:p.x,startY:p.y,moved:false}}return}
-   if(mode==='stronghold'){if(hit(p.x,p.y,367,476,226,44))mode='menu';else for(let i=0;i<strongholdDefs.length;i++){let col=i%2,row=Math.floor(i/2),x=34+col*446,y=104+row*86;if(hit(p.x,p.y,x+310,y+15,96,42))buyStronghold(strongholdDefs[i][0])}return}
-  if(mode==='pause'){if(hit(p.x,p.y,367,216,226,50))mode='play';if(hit(p.x,p.y,367,280,226,50)){characterFrom='pause';mode='character';return}if(hit(p.x,p.y,367,344,226,50)){abandonRun();return}if(hit(p.x,p.y,367,408,226,50)){mute=!mute;return}return}
-  if(mode==='character'){if(hit(p.x,p.y,367,490,226,42)){mode=characterFrom;return}for(let i=0;i<6;i++){let col=i%2,row=Math.floor(i/2),x=372+col*270,y=142+row*104,type=['Helmet','Armor','Pants','Boots','Weapon','Ring'][i];if(player.equipment[type]&&hit(p.x,p.y,x+172,y+48,66,26)){unequipItem(type);return}}return}
-  if(mode==='death'){if(hit(p.x,p.y,280,458,188,58)){menu();return}if(hit(p.x,p.y,492,458,188,58)){startRun();return}return}
-  if(mode==='complete'){if(hit(p.x,p.y,270,470,190,48)){menu();return}if(hit(p.x,p.y,480,470,210,48)){nextDungeon();return}return}
+// ------------------------------------------------------------
+// TOUCH INPUT ROUTER
+// ------------------------------------------------------------
+// Pointer-down begins gestures; pointer-up routes taps by screen.
+// Hit regions are intentionally unchanged from the original UI.
+function routePointerDown(e){
+  e.preventDefault();
+  if(portraitMode)return;
+  const p=point(e);
+  canvas.setPointerCapture?.(e.pointerId);
+
+  // Begin scroll gestures without activating a button.
+  if(mode==='menu'&&menuScreen==='dungeons'&&hit(p.x,p.y,36,96,888,350)){
+    dungeonDrag={id:e.pointerId||p.id,y:p.y,scroll:dungeonScroll,startX:p.x,startY:p.y,moved:false};
+    return
+  }
+  if(mode==='achievements'&&hit(p.x,p.y,92,96,776,344)){
+    achievementDrag={id:e.pointerId||p.id,y:p.y,scroll:achievementScroll,startX:p.x,startY:p.y,moved:false};
+    return
+  }
+
+  // Preserve held skill and movement controls.
   if(mode==='play'){
-    if(choiceOpen){if(hit(p.x,p.y,114,365,180,44))choosePath('fight');if(hit(p.x,p.y,380,365,180,44)&&eliteDoorAvailable())choosePath('elite');if(hit(p.x,p.y,646,365,180,44)&&restDoorAvailable())choosePath('rest');return}
-    if(blessingPopupChoice&&blessingChoices.length){for(let i=0;i<3;i++){let x=72+i*276;if(hit(p.x,p.y,x,137,264,330)){selectBlessing(blessingChoices[i]);return}}return}
-    if(equipPopup&&hit(p.x,p.y,266,420,206,44)){equipItem(equipPopup.item);return}
-    if(equipPopup&&hit(p.x,p.y,488,420,206,44)){leaveEquipment();return}
-    if(blessingPopup&&blessingChoices.length){for(let i=0;i<2;i++){let x=140+i*360;if(hit(p.x,p.y,x,175,320,210)){applyShrineChoice(blessingChoices[i]);return}}if(hit(p.x,p.y,347,420,266,44)){if(shrine)shrine.used=true;blessingPopup=false;blessingChoices=[];toast='SHRINE LEFT';toastT=1;return}}
-    if(equipPopup||blessingPopup||blessingPopupChoice)return;
-    if(hit(p.x,p.y,746,14,96,46)){characterFrom='play';mode='character';return}
-    if(hit(p.x,p.y,850,14,28,46)){mode='pause';return}
+    if(choiceOpen||blessingPopupChoice||equipPopup||blessingPopup)return;
     if(isShop()&&shopOpen){
-      if(hit(p.x,p.y,736,445,112,56)){shopOpen=false;joy=null;shopDrag=null;toast='SAFE CAMP';toastT=.8;return}
-      const lx=120,ly=131,lw=720,lh=276,trackX=861,trackH=lh,rowH=92,rowCount=offers.length+1,maxScroll=Math.max(0,rowCount*rowH-lh);
+      const lx=120,ly=131,lh=276,trackX=861,trackH=lh,rowH=92,rowCount=offers.length+1,maxScroll=Math.max(0,rowCount*rowH-lh);
       if(p.x>=lx&&p.x<=trackX+8&&p.y>=ly&&p.y<=ly+lh){const thumbH=clamp(trackH*lh/Math.max(lh,rowCount*rowH),28,trackH),thumbY=ly+(trackH-thumbH)*(maxScroll?shopScroll/maxScroll:0),onTrack=p.x>=trackX-8;
         let grabOffset=p.y-thumbY;if(onTrack&&grabOffset<0||onTrack&&grabOffset>thumbH){shopScroll=maxScroll?clamp((p.y-ly-thumbH/2)/(trackH-thumbH)*maxScroll,0,maxScroll):0;grabOffset=thumbH/2}
         shopDrag={id:e.pointerId||p.id,y:p.y,scroll:shopScroll,startX:p.x,startY:p.y,moved:false,tapTime:performance.now(),track:onTrack,grabOffset};
       }
       return
     }
-    const attackHit=p.x>=796&&p.x<=888&&p.y>=406&&p.y<=498;
     if(p.x>=66&&p.x<=158&&p.y>=408&&p.y<=500){joy={x:0,y:0,px:p.x,py:p.y,id:e.pointerId||p.id};return}
     const skillHit=p.x>=720&&p.x<=800&&p.y>=418&&p.y<=498;
-    if(skillHit&&!shopOpen&&!equipPopup&&!blessingPopup){skillPointer=e.pointerId||p.id;useSkill();return}
-    if(attackHit){
-      if(isShop()){let mx=room.x+room.w*.36,my=room.y+room.h*.36;if(Math.hypot(player.x-mx,player.y-my)<82)shopOpen=true;else attack()}
-      else attack()
-    }
+    if(skillHit&&!shopOpen){skillPointer=e.pointerId||p.id;useSkill()}
   }
-});
+}
+canvas.addEventListener('pointerdown',routePointerDown);
+
 
 canvas.addEventListener('pointermove',e=>{e.preventDefault();if(portraitMode)return;const p=point(e);if(dungeonDrag&&(e.pointerId===undefined||e.pointerId===dungeonDrag.id)){const d=dungeonDrag;if(Math.hypot(p.x-d.startX,p.y-d.startY)>6)d.moved=true;if(d.moved){const maxScroll=Math.max(0,15*174-888+58);dungeonScroll=clamp(d.scroll-(p.x-d.startX),0,maxScroll)}return}if(achievementDrag&&(e.pointerId===undefined||e.pointerId===achievementDrag.id)){const d=achievementDrag,dy=p.y-d.y;if(Math.hypot(p.x-d.startX,p.y-d.startY)>6)d.moved=true;if(d.moved){const maxScroll=Math.max(0,achievementDefs.length*42-344);achievementScroll=clamp(d.scroll-dy,0,maxScroll)}return}if(shopDrag&&(e.pointerId===undefined||e.pointerId===shopDrag.id)){const dy=p.y-shopDrag.y,dx=p.x-shopDrag.startX;if(Math.hypot(dx-dy*0,dy)>10)shopDrag.moved=true;const rowCount=offers.length+1,maxScroll=Math.max(0,rowCount*92-276);if(shopDrag.track){const trackY=131,trackH=276,thumbH=clamp(trackH*276/Math.max(276,rowCount*92),28,trackH),thumbTravel=trackH-thumbH;shopScroll=maxScroll?clamp(((p.y-shopDrag.grabOffset-trackY)/thumbTravel)*maxScroll,0,maxScroll):0}else{shopScroll=clamp(shopDrag.scroll-dy,0,maxScroll)}return}
    if(!joy||(e.pointerId!==undefined&&e.pointerId!==joy.id))return;let dx=p.x-joy.px,dy=p.y-joy.py,d=Math.hypot(dx,dy)||1;if(d>35){dx=dx/d*35;dy=dy/d*35}joy.x=dx/35;joy.y=dy/35});
-canvas.addEventListener('pointerup',e=>{if(dungeonDrag&&(e.pointerId===undefined||e.pointerId===dungeonDrag.id)){const d=dungeonDrag,p=point(e);if(!d.moved&&hit(p.x,p.y,36,96,888,350)){for(let i=0;i<5;i++){const x=58+i*174-dungeonScroll;if(hit(p.x,p.y,x+18,334,120,42)&&meta.dungeonProgress.unlocked[i]){selectedDungeon=i+1;dungeonDrag=null;startRun();return}}}dungeonDrag=null;return}if(achievementDrag&&(e.pointerId===undefined||e.pointerId===achievementDrag.id)){const d=achievementDrag,p=point(e);if(!d.moved){const i=Math.floor((d.startY-96+achievementScroll)/42),def=achievementDefs[i],ry=96+i*42-achievementScroll;if(def&&hit(d.startX,d.startY,742,ry+5,112,30))claimAchievement(def[0])}achievementDrag=null;return}if(skillPointer!==null&&(e.pointerId===undefined||e.pointerId===skillPointer)){releaseSkill();skillPointer=null}if(shopDrag&&(e.pointerId===undefined||e.pointerId===shopDrag.id)){const d=shopDrag,p=point(e);if(!d.moved&&performance.now()-d.tapTime<450){const lx=120,ly=131,lw=720,rowH=92,top=ly;for(let i=0;i<offers.length;i++){const y=top+i*rowH-shopScroll;if(p.y>=ly&&p.y<=407&&hit(p.x,p.y,lx+lw-132,y+10,98,64)){buy(i);shopDrag=null;break}}if(shopDrag){const heavyY=top+offers.length*rowH-shopScroll;if(p.y>=ly&&p.y<=407&&hit(p.x,p.y,lx+lw-132,heavyY+10,98,64)){buyHeavyBlows();shopDrag=null}else{const eqY=top+(offers.length+1)*rowH-shopScroll;if(p.y>=ly&&p.y<=407&&hit(p.x,p.y,lx+lw-132,eqY+10,98,64)){if(shopEquipment&&!shopEquipmentBought)buyShopEquipment();shopDrag=null}}}}shopDrag=null}if(joy&&(e.pointerId===undefined||e.pointerId===joy.id)){joy=null;keys={}}});
+function routePointerUp(e){
+  if(portraitMode)return;
+  const p=point(e);
+
+  // Finish drag gestures and return if the pointer belongs to one.
+  if(dungeonDrag&&(e.pointerId===undefined||e.pointerId===dungeonDrag.id)){const d=dungeonDrag;if(!d.moved&&hit(p.x,p.y,36,96,888,350)){for(let i=0;i<5;i++){const x=58+i*174-dungeonScroll;if(hit(p.x,p.y,x+18,334,120,42)&&meta.dungeonProgress.unlocked[i]){selectedDungeon=i+1;dungeonDrag=null;startRun();return}}}dungeonDrag=null;return}
+  if(achievementDrag&&(e.pointerId===undefined||e.pointerId===achievementDrag.id)){const d=achievementDrag;if(!d.moved){const i=Math.floor((d.startY-96+achievementScroll)/42),def=achievementDefs[i],ry=96+i*42-achievementScroll;if(def&&hit(d.startX,d.startY,742,ry+5,112,30))claimAchievement(def[0])}achievementDrag=null;return}
+  if(skillPointer!==null&&(e.pointerId===undefined||e.pointerId===skillPointer)){releaseSkill();skillPointer=null}
+  if(shopDrag&&(e.pointerId===undefined||e.pointerId===shopDrag.id)){const d=shopDrag;if(!d.moved&&performance.now()-d.tapTime<450){const lx=120,ly=131,lw=720,rowH=92,top=ly;for(let i=0;i<offers.length;i++){const y=top+i*rowH-shopScroll;if(p.y>=ly&&p.y<=407&&hit(p.x,p.y,lx+lw-132,y+10,98,64)){buy(i);shopDrag=null;break}}if(shopDrag){const heavyY=top+offers.length*rowH-shopScroll;if(p.y>=ly&&p.y<=407&&hit(p.x,p.y,lx+lw-132,heavyY+10,98,64)){buyHeavyBlows();shopDrag=null}else{const eqY=top+(offers.length+1)*rowH-shopScroll;if(p.y>=ly&&p.y<=407&&hit(p.x,p.y,lx+lw-132,eqY+10,98,64)){if(shopEquipment&&!shopEquipmentBought)buyShopEquipment();shopDrag=null}}}}shopDrag=null;return}
+  if(joy&&(e.pointerId===undefined||e.pointerId===joy.id)){joy=null;keys={}}
+
+  // Dungeon briefing
+  if(mode==='briefing'){if(hit(p.x,p.y,367,413,226,48)){if(briefingCard===1)briefingCard=2;else{mode='play';last=performance.now()}}return}
+
+  // Main menu and menu sub-screens
+  if(mode==='menu'){
+    if(menuScreen==='dungeons'){if(hit(p.x,p.y,367,476,226,44)){menuScreen='main';dungeonDrag=null}return}
+    if(menuScreen==='hero'){if(hit(p.x,p.y,367,476,226,44)){menuScreen='main';return}const cards=[{x:300,n:'Knight'},{x:426,n:'Archer'},{x:552,n:'Mage'}];for(const c of cards)if(hit(p.x,p.y,c.x,112,108,314)&&meta.unlocked[c.n])hero=c.n;return}
+    if(hit(p.x,p.y,357,210,246,72)){menuScreen='dungeons';dungeonScroll=0;return}
+    if(hit(p.x,p.y,190,324,170,58)){menuScreen='hero';return}
+    if(hit(p.x,p.y,395,324,170,58)){mode='stronghold';return}
+    if(hit(p.x,p.y,600,324,170,58)){mode='achievements';achievementScroll=0;return}
+    if(hit(p.x,p.y,367,424,226,44)){if(meta.dungeonProgress.unlocked[selectedDungeon-1])startRun();else{menuScreen='dungeons';dungeonScroll=0}return}
+    if(hit(p.x,p.y,367,476,226,44))mute=!mute;
+    return
+  }
+
+  // Meta and pause screens
+  if(mode==='achievements'){if(hit(p.x,p.y,367,500,226,34)){mode='menu';achievementDrag=null}return}
+  if(mode==='stronghold'){if(hit(p.x,p.y,367,476,226,44)){mode='menu';return}for(let i=0;i<strongholdDefs.length;i++){let col=i%2,row=Math.floor(i/2),x=34+col*446,y=104+row*86;if(hit(p.x,p.y,x+310,y+15,96,42))buyStronghold(strongholdDefs[i][0])}return}
+  if(mode==='pause'){if(hit(p.x,p.y,367,216,226,50))mode='play';if(hit(p.x,p.y,367,280,226,50)){characterFrom='pause';mode='character';return}if(hit(p.x,p.y,367,344,226,50)){abandonRun();return}if(hit(p.x,p.y,367,408,226,50))mute=!mute;return}
+  if(mode==='character'){if(hit(p.x,p.y,367,490,226,42)){mode=characterFrom;return}for(let i=0;i<6;i++){let col=i%2,row=Math.floor(i/2),x=372+col*270,y=142+row*104,type=['Helmet','Armor','Pants','Boots','Weapon','Ring'][i];if(player.equipment[type]&&hit(p.x,p.y,x+172,y+48,66,26)){unequipItem(type);return}}return}
+  if(mode==='death'){if(hit(p.x,p.y,280,458,188,58)){menu();return}if(hit(p.x,p.y,492,458,188,58)){startRun();return}return}
+  if(mode==='complete'){if(hit(p.x,p.y,270,470,190,48)){menu();return}if(hit(p.x,p.y,480,470,210,48)){nextDungeon();return}return}
+
+  // Active play and choice overlays
+  if(mode==='play'){
+    if(choiceOpen){if(hit(p.x,p.y,114,365,180,44))choosePath('fight');if(hit(p.x,p.y,380,365,180,44)&&eliteDoorAvailable())choosePath('elite');if(hit(p.x,p.y,646,365,180,44)&&restDoorAvailable())choosePath('rest');return}
+    if(blessingPopupChoice&&blessingChoices.length){for(let i=0;i<3;i++){const x=72+i*276;if(hit(p.x,p.y,x,137,264,330)){selectBlessing(blessingChoices[i]);return}}return}
+    if(equipPopup){if(hit(p.x,p.y,266,420,206,44)){equipItem(equipPopup.item);return}if(hit(p.x,p.y,488,420,206,44)){leaveEquipment();return}}
+    if(blessingPopup&&blessingChoices.length){for(let i=0;i<2;i++){const x=140+i*360;if(hit(p.x,p.y,x,175,320,210)){applyShrineChoice(blessingChoices[i]);return}}if(hit(p.x,p.y,347,420,266,44)){if(shrine)shrine.used=true;blessingPopup=false;blessingChoices=[];toast='SHRINE LEFT';toastT=1;return}}
+    if(equipPopup||blessingPopup||blessingPopupChoice)return;
+    if(hit(p.x,p.y,746,14,96,46)){characterFrom='play';mode='character';return}
+    if(hit(p.x,p.y,850,14,28,46)){mode='pause';return}
+    if(isShop()&&shopOpen){if(hit(p.x,p.y,736,445,112,56)){shopOpen=false;joy=null;shopDrag=null;toast='SAFE CAMP';toastT=.8}return}
+    const attackHit=p.x>=796&&p.x<=888&&p.y>=406&&p.y<=498;
+    if(attackHit){if(isShop()){const mx=room.x+room.w*.36,my=room.y+room.h*.36;if(Math.hypot(player.x-mx,player.y-my)<82)shopOpen=true;else attack()}else attack()}
+  }
+}
+canvas.addEventListener('pointerup',routePointerUp);
 canvas.addEventListener('pointercancel',e=>{if(dungeonDrag&&(e.pointerId===undefined||e.pointerId===dungeonDrag.id))dungeonDrag=null;if(achievementDrag&&(e.pointerId===undefined||e.pointerId===achievementDrag.id))achievementDrag=null;if(skillPointer!==null&&(e.pointerId===undefined||e.pointerId===skillPointer)){releaseSkill();skillPointer=null}if(shopDrag&&(e.pointerId===undefined||e.pointerId===shopDrag.id))shopDrag=null;if(joy&&(e.pointerId===undefined||e.pointerId===joy.id)){joy=null;keys={}}});
 canvas.addEventListener('wheel',e=>{if(portraitMode)return;if(mode==='menu'&&menuScreen==='dungeons'){e.preventDefault();const maxScroll=Math.max(0,15*174-888+58);dungeonScroll=clamp(dungeonScroll+(e.deltaY||e.deltaX),0,maxScroll);return}if(mode==='achievements'){ e.preventDefault();achievementScroll=clamp(achievementScroll+e.deltaY,0,Math.max(0,achievementDefs.length*42-344));return}if(!shopOpen)return;e.preventDefault();const rowCount=offers.length+1,maxScroll=Math.max(0,rowCount*92-276);shopScroll=clamp(shopScroll+(e.deltaY>0?28:-28),0,maxScroll);},{passive:false});
 
