@@ -90,7 +90,7 @@ const blessingRarityNames=['COMMON','RARE','EPIC','LEGENDARY'],blessingRarityCol
 function blessingStack(id){return runBlessings[id]?.stack||0}
 const synergyDefs={bloodOath:{name:'Blood Oath',parts:['blood','vampire'],effect:'Double lifesteal below 50% HP'},shatterpoint:{name:'Shatterpoint',parts:['sharpshooter','execution'],effect:'Critical hits deal +50% damage to foes below 25% HP'},redWind:{name:'Red Wind',parts:['swift','berserk'],effect:'+20% move speed below 30% HP'},livingWall:{name:'Living Wall',parts:['giant','iron'],effect:'+1 armor per 50 max HP'},goldenTide:{name:'Golden Tide',parts:['greed','magnet'],effect:'Room-wide coin pull and +10% gold'}};
 let runSynergyUnlocks={};
-function unlockEvolution(id){const evo=evolutionDefs().find(e=>e.id===id);if(!evo||!evo.active)return;evolutionToastName=evo.name;evolutionToastT=1;if(player){player.invuln=Math.max(player.invuln||0,1);hitStop=Math.max(hitStop,.03)}sound('clear')}
+function unlockEvolution(id){const evo=evolutionDefs().find(e=>e.id===id);if(!evo||!evo.active)return;const heroBlessing={Knight:'iron',Archer:'swift',Mage:'glass'}[hero];if(heroBlessing!==id)return;evolutionToastName=evo.name;evolutionToastT=1;if(player){player.invuln=Math.max(player.invuln||0,1);hitStop=1}sound('clear')}
 function hasSynergy(id){const synergy=synergyDefs[id];return !!synergy&&synergy.parts.every(blessingStack)}
 function activeSynergies(){return Object.keys(synergyDefs).filter(hasSynergy).map(id=>({id,...synergyDefs[id]}))}
 function synergyPreview(blessingId){return Object.entries(synergyDefs).find(([id,synergy])=>!hasSynergy(id)&&synergy.parts.includes(blessingId)&&synergy.parts.some(part=>part!==blessingId&&blessingStack(part)))?.[1]||null}
