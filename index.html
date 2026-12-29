@@ -111,37 +111,48 @@ function pickKind(){
  for(const [kind,weight] of pool){roll-=weight;if(roll<0)return kind}
  return 'knight'
 }
+const AT={cover:{p:[[6,2],[6,5],[6,8],[11,3],[11,7],[16,2],[16,5],[16,8]],w:[[8,4],[8,6],[13,5],[18,4],[18,6]],d:[[4,3],[4,7],[9,2],[9,9],[14,3],[14,8],[19,7]],c:[20,2],f:[20,9],s:[3,1]},
+ narrow:{p:[[11,1],[11,10],[16,2],[16,9]],w:[[11,2],[11,3],[11,4],[11,7],[11,8],[11,9],[6,5],[17,5]],d:[[4,2],[4,9],[8,7],[14,4],[19,3],[19,8]],c:[20,2],f:[3,9],s:[3,1]},
+ open:{p:[[4,1],[4,10],[19,1],[19,10]],w:[[7,1],[16,10]],d:[[3,5],[20,5],[8,10],[15,1]],c:[20,2],f:[3,9],s:[3,1]},
+ corners:{p:[[4,2],[19,2],[4,9],[19,9],[11,5]],w:[[5,3],[18,3],[5,8],[18,8]],d:[[6,2],[17,9],[8,8],[15,3],[11,2],[11,9]],c:[20,2],f:[3,9],s:[3,1]}};
+function arenaTemplate(en,boss){if(boss)return'open';let r=en.filter(e=>e.ranged).length,m=en.filter(e=>!e.ranged&&!e.fast).length,f=en.filter(e=>e.fast).length;if(r&&r>=m&&r>=f)return'cover';if(m>=r&&m>=f)return'narrow';if(f>r&&f>m)return'open';return'corners'}
+function arenaPath(a){let b=new Set(a.obstacles.map(o=>o.cell.join())),seen=new Set(['0,5']),q=[[0,5]];while(q.length){let[x,y]=q.shift();if(x==23&&y==5)return true;for(let[dx,dy]of[[1,0],[-1,0],[0,1],[0,-1]]){let nx=x+dx,ny=y+dy,k=nx+','+ny;if(nx<0||nx>23||ny<0||ny>11||b.has(k)||seen.has(k))continue;seen.add(k);q.push([nx,ny]);}}return false;}
+function generateArena(en,boss,rand){let name=arenaTemplate(en,boss),t=AT[name],mx=rand()<.5,my=rand()<.5,map=p=>[mx?23-p[0]:p[0],my?11-p[1]:p[1]],kinds=['bush','brokenWall','barrel','barrel','bush','explosiveBarrel'],o=[];
+t.p.forEach(p=>o.push({kind:'pillar',cell:map(p),blocksMove:1,blocksProjectiles:1}));
+t.w.forEach(p=>o.push({kind:'lowWall',cell:map(p),blocksMove:1}));
+t.d.forEach(p=>{let k=kinds[Math.floor(rand()*6)];o.push({kind:k,cell:map(p),blocksMove:1,destructible:1,hp:k=='explosiveBarrel'?1:3});});
+let a={template:name,obstacles:o,chest:map(t.c),fountain:rand()<.25?map(t.f):null,shrine:map(t.s)};
+if(boss)a.obstacles=a.obstacles.filter(x=>x.kind=='pillar').slice(0,4);
+if(!arenaPath(a))a.obstacles=a.obstacles.filter(x=>!x.destructible);
+return a;}
 function enterLevel(){choiceOpen=false;enemies=[];shots=[];loot=[];boss=null;doorsOpen=false;props=[];cover=[];traps=[];chest=null;fountain=null;shrine=null;equipPopup=null;blessingPopup=false;blessingChoices=[];blessingPopupChoice=false;shopOpen=false;shopEquipment=null;shopEquipmentBought=false;campSparks=[];floorDamaged=false;floorCleanCounted=false;shopSaleIndex=isShop()?Math.floor(Math.random()*offers.length):-1;addAchievement('floors',1);updateRunRecords();player.x=room.x+room.w*.28;player.y=room.y+room.h*.54;player.invuln=.5;
   if(isShop()){player.x=room.x+room.w*.28;player.y=room.y+room.h*.82;shopEquipment=equipmentDrop();merchantLine=Math.floor(Math.random()*4);merchantLineTimer=rand(3,5);shopScroll=0;toast='A SAFE CAMP · MERCHANT AWAITS';toastT=2.2;return}
   if(pathFloor==='rest'){doorsOpen=true;player.x=room.x+room.w*.28;player.y=room.y+room.h*.54;let healed=Math.ceil(player.maxHp*.25);player.hp=Math.min(player.maxHp,player.hp+healed);addFloater(player.x,player.y-30,'+HP','#91e7a1',12,1.4);toast='REST · HP RECOVERED';toastT=2;return}
   const rng=()=>rand(0,1000)/1000;
-  const template=Math.floor(rng()*4),flip=rng()<.5,mirror=rng()<.5;
-  const slot=(gx,gy)=>{let px=room.x+44+gx*70,py=room.y+72+gy*68;if(flip)py=room.y+room.h-(py-room.y);if(mirror)px=room.x+room.w-(px-room.x);return{x:px,y:py}};
-  const clearZone=(x,y,r=34)=>x>room.x+room.w*.43||Math.hypot(x-player.x,y-player.y)>r;
-  const layout=[
-   [{gx:3,gy:1,kind:'wall',w:56,h:18},{gx:5,gy:2,kind:'pillar',w:24,h:34},{gx:7,gy:1,kind:'wall',w:56,h:18},{gx:9,gy:3,kind:'pillar',w:24,h:34},{gx:6,gy:4,kind:'wall',w:56,h:18}],
-   [{gx:2,gy:3,kind:'wall',w:56,h:18},{gx:4,gy:1,kind:'pillar',w:24,h:34},{gx:5,gy:3,kind:'wall',w:56,h:18},{gx:8,gy:1,kind:'wall',w:56,h:18},{gx:9,gy:3,kind:'pillar',w:24,h:34}],
-   [{gx:3,gy:2,kind:'pillar',w:24,h:34},{gx:3,gy:4,kind:'wall',w:56,h:18},{gx:6,gy:1,kind:'pillar',w:24,h:34},{gx:7,gy:3,kind:'wall',w:56,h:18},{gx:9,gy:2,kind:'pillar',w:24,h:34}],
-   [{gx:2,gy:1,kind:'wall',w:56,h:18},{gx:4,gy:3,kind:'pillar',w:24,h:34},{gx:6,gy:2,kind:'wall',w:56,h:18},{gx:8,gy:4,kind:'wall',w:56,h:18},{gx:9,gy:1,kind:'pillar',w:24,h:34}]
-  ][template];
-  for(const item of layout){const p=slot(item.gx,item.gy);if(clearZone(p.x,p.y,82)&&!cover.some(o=>Math.hypot(p.x-o.x,p.y-o.y)<70))cover.push({kind:item.kind,x:p.x,y:p.y,w:item.w,h:item.h})}
+  const slot=(gx,gy)=>({x:room.x+44+gx*70,y:room.y+72+gy*68});
+  const ranged=['archer','cultist','wraith'];
+  let arena;
+  const cell=p=>({x:room.x+16+p[0]*(room.w-32)/23,y:room.y+18+p[1]*(room.h-36)/11});
   const isOpen=(x,y,r=22)=>x>room.x+48&&x<room.x+room.w-55&&y>room.y+55&&y<room.y+room.h-55&&!blocked(x,y,r)&&!props.some(o=>Math.hypot(x-o.x,y-o.y)<o.r+r)&&Math.hypot(x-player.x,y-player.y)>82;
   for(let i=0;i<4+Math.min(4,Math.floor(level/5));i++){for(let attempt=0;attempt<30;attempt++){const p=slot(1+Math.floor(rng()*9),1+Math.floor(rng()*4));if(isOpen(p.x,p.y,14)){props.push({kind:rng()<.14?'redbarrel':rng()<.58?'barrel':'bush',x:p.x,y:p.y,hp:2,r:11});break}}}
   for(let i=0;i<2+Math.min(3,Math.floor(level/6));i++){for(let attempt=0;attempt<30;attempt++){const p=slot(1+Math.floor(rng()*9),1+Math.floor(rng()*4));if(isOpen(p.x,p.y,13)){props.push({kind:rng()<.5?'crate':'brokenwall',x:p.x,y:p.y,hp:2,r:11});break}}}
-  const chestPos=slot(9,4);
+  const chestPos=cell(arena.chest);
   chest={x:chestPos.x,y:chestPos.y,opened:false,openT:0};
   if(blocked(chest.x,chest.y,18)||Math.hypot(chest.x-player.x,chest.y-player.y)<82)chest={x:room.x+room.w*.78,y:room.y+room.h*.78,opened:false,openT:0};
   if(!blocked(chest.x,chest.y,18)){cover.push({kind:'wall',x:chest.x-38,y:chest.y,w:18,h:56});cover.push({kind:'pillar',x:chest.x+38,y:chest.y,w:24,h:34})}
-  if(level%4===0){const fountainPos=slot(1,1);fountain={x:fountainPos.x,y:fountainPos.y,used:false};if(blocked(fountain.x,fountain.y,18))fountain=null}
-  if(level%3===0){const shrinePos=slot(1,4);shrine={x:shrinePos.x,y:shrinePos.y,used:false};if(blocked(shrine.x,shrine.y,18))shrine=null}
+  if(level%4===0&&arena.fountain){const fountainPos=cell(arena.fountain);fountain={x:fountainPos.x,y:fountainPos.y,used:false};if(blocked(fountain.x,fountain.y,18))fountain=null}
+  if(level%3===0){const shrinePos=cell(arena.shrine);shrine={x:shrinePos.x,y:shrinePos.y,used:false};if(blocked(shrine.x,shrine.y,18))shrine=null}
   if(level>=4)for(let i=0;i<Math.min(3,1+Math.floor((level-4)/4));i++){let tx,ty;for(let attempt=0;attempt<30;attempt++){tx=rand(room.x+110,room.x+room.w-110);ty=rand(room.y+100,room.y+room.h-100);if(!blocked(tx,ty,18)&&Math.hypot(tx-player.x,ty-player.y)>82){traps.push({x:tx,y:ty,phase:rand(0,2),active:false});break}}}
   if(isShop()){toast='MERCHANT · SPEND GOLD';toastT=2;return}if(isBoss()){let roster={5:['Crypt Warden',900,18,34,70],10:['Giant Toad',1450,22,38,82],15:['Skeleton Head',2100,26,42,94],20:['Black Knight',2850,30,46,106],25:['Dragon of the Deep',3600,34,50,118]},v=roster[level];boss={name:v[0],x:room.x+room.w*.72,y:room.y+room.h*.46,r:v[4]*.5,hp:Math.round(v[1]*dungeonEnemyScale()),maxHp:Math.round(v[1]*dungeonEnemyScale()),damage:Math.round(v[2]*dungeonEnemyScale()),speed:v[3],phase:rand(0,8),timer:2.2,mode:'stalk',flash:0,charge:0,telegraph:0,recovery:0,recoveryDamage:false,enrage:(level===20||level===25),summonCd:0,summonCount:0,summonCap:level===5?2:(level===25?2:3),summonAtOnce:level===5?1:2,summonCooldown:level===5?15:12,pattern:0,patternShot:0,patternDir:0};toast=boss.name.toUpperCase()+' AWAITS';toastT=2.6;sound('roar');return}
- const count=Math.min(16,3+Math.floor(level*.58)+Math.floor(cycle()*.75)),ranged=['archer','cultist','wraith'];
+ const count=Math.min(16,3+Math.floor(level*.58)+Math.floor(cycle()*.75));
  const power={knight:1,skeleton:1,goblin:1,rat:.85,archer:1.15,cultist:1.15,wraith:1.25,orc:1.5,ogre:1.65,shadow:1.4,golem:1.8};
  const budget=count*(1+Math.min(.35,Math.max(0,level-5)*.012)),kinds=[];let spent=0;
  for(let i=0;i<count;i++){let kind=pickKind();kinds.push(kind);spent+=power[kind]||1}
  while(kinds.length<18&&budget-spent>=1){let kind=pickKind();if((power[kind]||1)>budget-spent)kind='knight';kinds.push(kind);spent+=power[kind]||1}
  if(!kinds.some(k=>!ranged.includes(k)))kinds[0]='knight';
+ const arenaComposition=kinds.map(kind=>({ranged:ranged.includes(kind),fast:['rat','goblin','shadow'].includes(kind)}));
+ arena=generateArena(arenaComposition,isBoss(),rng);
+ for(const obstacle of arena.obstacles){const p=cell(obstacle.cell),pillar=obstacle.kind==='pillar',wall=obstacle.kind==='lowWall';cover.push({kind:obstacle.kind,x:p.x,y:p.y,w:pillar?24:wall?30:22,h:pillar?34:wall?18:22})}
  const eliteCandidates=kinds.map((kind,i)=>!ranged.includes(kind)?i:-1).filter(i=>i>=0);
  const eliteIndex=level>=6&&eliteCandidates.length?eliteCandidates[Math.floor(Math.random()*eliteCandidates.length)]:-1;
  for(let i=0;i<kinds.length;i++){
