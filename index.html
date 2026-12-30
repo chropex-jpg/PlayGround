@@ -523,7 +523,7 @@ function routePointerDown(e){
 
   // Route independent held movement, aim/attack, and skill controls.
   if(mode==='play'){
-    if(choiceOpen||blessingPopupChoice||equipPopup||blessingPopup)return;
+    if(choiceOpen||runEventOpen||blessingPopupChoice||equipPopup||blessingPopup)return;
     if(isShop()&&shopOpen){
       const lx=120,ly=131,lh=276,trackX=861,trackH=lh,rowH=92,rowCount=offers.length+1,maxScroll=Math.max(0,rowCount*rowH-lh);
       if(p.x>=lx&&p.x<=trackX+8&&p.y>=ly&&p.y<=ly+lh){const thumbH=clamp(trackH*lh/Math.max(lh,rowCount*rowH),28,trackH),thumbY=ly+(trackH-thumbH)*(maxScroll?shopScroll/maxScroll:0),onTrack=p.x>=trackX-8;
