@@ -435,22 +435,29 @@ function drawMenu(){rect(0,0,W,H,'#130d09');drawRoom();drawRoomTrim();rect(0,0,W
   }
   if(menuScreen==='hero'){
     rect(0,0,W,H,'#121811');rect(0,0,W,82,'#1d261e');txt('CHOOSE YOUR HERO',480,38,21,'#f0d58e','center');txt('CRYSTALS  ◆ '+meta.bank+'   GEMS  ◆ '+meta.gems,480,66,10,'#80d7cc','center');
-    const record=meta.heroes[hero]||{xp:0,level:1,skillPoints:0};panel(36,96,156,352);txt(hero.toUpperCase(),114,122,16,'#f0d58e','center');drawHero(114,220,hero,elapsed*5,.95,0,false,0);txt('LEVEL '+record.level,114,280,11,'#d9c98f','center');rect(58,300,112,6,'#34382e');rect(58,300,112*Math.min(1,record.xp/(record.level*100)),6,'#c7a958');txt(record.xp+' / '+record.level*100+' XP',114,322,8,'#bfc5b2','center');txt(record.skillPoints+' SKILL POINT'+(record.skillPoints===1?'':'S'),114,346,9,'#80d7cc','center');
-    button(47,366,134,38,heroRecordResetLabel(hero));
-    const cards=[{x:54,n:'Knight',unlock:true},{x:54,n:'Archer',unlock:!!meta.unlocked.Archer},{x:54,n:'Mage',unlock:!!meta.unlocked.Mage}];
-    names.forEach((n,i)=>{const y=128+i*104,unlocked=n==='Knight'||!!meta.unlocked[n],selected=hero===n;panel(786,y,126,94);if(selected)rect(791,y+5,116,3,'#f0cb69');ctx.globalAlpha=unlocked?1:.28;drawHero(849,y+42,n,elapsed*4,.55,0,false,0);ctx.globalAlpha=1;txt(n.toUpperCase(),849,y+72,9,selected?'#ffdf8c':'#ded7be','center');if(!unlocked)txt(n==='Archer'?'LOCKED':'LOCKED',849,y+88,7,'#b6aa8a','center')});
-    button(214,104,126,38,'SKILLS',heroTab==='skills'?'#80622e':'#3a412f');button(348,104,126,38,'STATS',heroTab==='stats'?'#80622e':'#3a412f');
+
+    panel(36,96,188,368);txt('HEROES',56,120,11,'#d8c78f','left');
+    names.forEach((n,i)=>{const y=138+i*102,unlocked=n==='Knight'||!!meta.unlocked[n],record=meta.heroes[n]||{level:1,skillPoints:0},selected=hero===n;panel(48,y,164,86);if(selected)rect(48,y,164,4,'#d3b466');ctx.globalAlpha=unlocked?1:.38;drawHero(78,y+43,n,elapsed*4,.48,0,false,0);ctx.globalAlpha=1;txt(n.toUpperCase(),126,y+24,10,selected?'#ffdf8c':'#ded7be','left');txt('LEVEL '+record.level,126,y+43,8,'#bfc5b2','left');txt(unlocked?(record.skillPoints+' FREE POINT'+(record.skillPoints===1?'':'S')):'LOCKED',126,y+61,8,unlocked?(record.skillPoints?'#80d7cc':'#aaa992'):'#b6aa8a','left')});
+
+    panel(236,96,480,368);button(248,108,110,34,'SKILLS',heroTab==='skills'?'#80622e':'#3a412f');button(364,108,110,34,'STATS',heroTab==='stats'?'#80622e':'#3a412f');
     if(heroTab==='skills'){
-      panel(214,150,548,258);txt('THREE BRANCHES · RANK 3',488,170,8,'#9fa78f','center');
       const defs=heroTreeDefs[hero],tree=meta.heroTrees[hero]||{},valid=new Set(heroTreeLayout[hero]);
-      for(const id of heroTreeLayout[hero]){const d=defs[id];if(d.prereq){const p=defs[d.prereq],rank=tree[d.prereq]||0;ctx.strokeStyle=rank>0?'#a58a4c':'#3d4338';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(p.x,p.y+10);ctx.lineTo(d.x,d.y-10);ctx.stroke()}}
-      for(const id of heroTreeLayout[hero]){const d=defs[id],rank=tree[id]||0,selected=selectedHeroNode===id,prereq=d.prereq?tree[d.prereq]||0:3,available=prereq>0&&rank<3;rect(d.x-23,d.y-23,46,46,selected?'#d1ad62':rank>0?'#6f7d55':'#30352a');rect(d.x-18,d.y-18,36,36,available?'#1f281c':'#242820');txt(String(rank),d.x,d.y+5,15,rank>0?'#f6df91':'#777f70','center');txt(d.name.toUpperCase(),d.x,d.y+38,7,rank>0?'#dcc98a':'#9da48f','center')}
-      const id=valid.has(selectedHeroNode)?selectedHeroNode:heroTreeLayout[hero][0],d=defs[id],rank=tree[id]||0,prereq=d.prereq?tree[d.prereq]||0:3,can=d.prereq?prereq>0:true,canBuy=can&&rank<3&&(record.skillPoints||0)>0;
-      panel(214,416,548,50);txt(d.name.toUpperCase(),230,434,11,'#f0d58e','left');txt(d.desc+'  ·  RANK '+rank+'/3',230,454,8,'#bdc4af','left');button(650,426,98,30,canBuy?'UPGRADE':rank>=3?'MAXED':!can?'NEEDS NODE':'NO POINT')
+      txt('3 BRANCHES  ·  15 NODES',476,164,9,'#9fa78f','center');
+      const displayed={Knight:['Iron','Oath','Bastion','Swift','Champion','Fury','Stalwart'],Archer:['Hawk','Volley','Deadeye','Footwork','Wind','Fleet','Talon'],Mage:['Focus','Weave','Nova','Aether','Ward','Flame','Storm']};
+      const coords={Knight:{Iron:[476,198],Oath:[476,270],Bastion:[476,342],Swift:[350,270],Champion:[350,342],Fury:[602,270],Stalwart:[602,342]},Archer:{Hawk:[476,198],Volley:[476,270],Deadeye:[476,342],Footwork:[350,270],Wind:[350,342],Fleet:[602,270],Talon:[602,342]},Mage:{Focus:[476,198],Weave:[476,270],Nova:[476,342],Aether:[350,270],Ward:[350,342],Flame:[602,270],Storm:[602,342]}};
+      for(const id of displayed[hero]){const d=defs[id];if(d.prereq){const p=coords[hero][d.prereq],q=coords[hero][id],rank=tree[d.prereq]||0;ctx.strokeStyle=rank>0?'#a58a4c':'#3d4338';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(p[0],p[1]+20);ctx.lineTo(q[0],q[1]-20);ctx.stroke()}}
+      for(const id of displayed[hero]){const d=defs[id],[x,y]=coords[hero][id],rank=tree[id]||0,selected=selectedHeroNode===id,prereq=d.prereq?tree[d.prereq]||0:3,available=prereq>0&&rank<3,locked=!d.prereq?false:prereq<=0;rect(x-22,y-22,44,44,selected?'#d1ad62':rank>0?'#6f7d55':locked?'#252820':'#30352a');rect(x-17,y-17,34,34,available?'#1f281c':'#242820');txt(String(rank),x,y+5,14,rank>0?'#f6df91':locked?'#777f70':'#b7bcae','center');txt(d.name.toUpperCase(),x,y+38,7,locked?'#777f70':rank>0?'#dcc98a':'#c3c7b7','center');if(locked)txt('LOCKED',x,y+49,6,'#b6aa8a','center')}
     }else{
-      panel(214,150,548,258);txt(hero.toUpperCase(),232,174,12,'#f0d58e','left');const s=heroStats[hero],tree=meta.heroTrees[hero]||{},damage=s.damage*(1+(hero==='Knight'?heroTreeBonus(hero,'Champion')*.06:hero==='Archer'?heroTreeBonus(hero,'Volley')*.04:hero==='Mage'?heroTreeBonus(hero,'Focus')*.05:0)),hp=s.hp+(hero==='Knight'?heroTreeBonus(hero,'Oath')*12:hero==='Mage'?heroTreeBonus(hero,'Flame')*12:0)+(meta.stronghold.infirmary||0)*10,armor=(meta.stronghold.armoury||0)+(hero==='Knight'?heroTreeBonus(hero,'Bastion'):hero==='Mage'?heroTreeBonus(hero,'Ward')*2:0),crit=.1+(meta.stronghold.chapel||0)*.01+(hero==='Archer'?heroTreeBonus(hero,'Hawk')*.02:0);const stats=[['MAX HP',Math.round(hp)],['DAMAGE',Math.round(damage)],['MOVE SPEED',Math.round(s.speed*(1+(hero==='Archer'?heroTreeBonus(hero,'Wind')*.03:0)))],['ARMOR',armor],['CRIT CHANCE',Math.round(crit*100)+'%']];stats.forEach((st,i)=>{const y=205+i*38;txt(st[0],232,y,9,'#adb49d','left');txt(String(st[1]),738,y,12,'#eed997','right')})
+      txt(hero.toUpperCase(),476,164,12,'#f0d58e','center');const s=heroStats[hero],tree=meta.heroTrees[hero]||{},damage=s.damage*(1+(hero==='Knight'?heroTreeBonus(hero,'Champion')*.06:hero==='Archer'?heroTreeBonus(hero,'Volley')*.04:hero==='Mage'?heroTreeBonus(hero,'Focus')*.05:0)),hp=s.hp+(hero==='Knight'?heroTreeBonus(hero,'Oath')*12:hero==='Mage'?heroTreeBonus(hero,'Flame')*12:0)+(meta.stronghold.infirmary||0)*10,armor=(meta.stronghold.armoury||0)+(hero==='Knight'?heroTreeBonus(hero,'Bastion'):hero==='Mage'?heroTreeBonus(hero,'Ward')*2:0),crit=.1+(meta.stronghold.chapel||0)*.01+(hero==='Archer'?heroTreeBonus(hero,'Hawk')*.02:0);const stats=[['MAX HP',Math.round(hp)],['DAMAGE',Math.round(damage)],['MOVE SPEED',Math.round(s.speed*(1+(hero==='Archer'?heroTreeBonus(hero,'Wind')*.03:0)))],['ARMOR',armor],['CRIT CHANCE',Math.round(crit*100)+'%']];stats.forEach((st,i)=>{const y=205+i*38;txt(st[0],256,y,9,'#adb49d','left');txt(String(st[1]),696,y,12,'#eed997','right')})
     }
-    let invested=0;for(const id of heroTreeLayout[hero])invested+=(meta.heroTrees[hero]?.[id]||0);button(214,466,226,44,invested?'RESET TREE  ◆ 5 GEMS':'NO TREE TO RESET');button(454,466,308,44,heroRecordResetLabel(hero));button(367,520,226,44,'BACK');return
+
+    panel(728,96,216,368);const record=meta.heroes[hero]||{xp:0,level:1,skillPoints:0};txt('SELECTED HERO',748,120,9,'#aaa992','left');txt(hero.toUpperCase(),748,146,16,'#f0d58e','left');txt('LEVEL '+record.level,748,168,9,'#d9c98f','left');rect(748,180,176,7,'#34382e');rect(748,180,176*Math.min(1,record.xp/(record.level*100)),7,'#c7a958');txt(record.xp+' / '+record.level*100+' XP',748,202,8,'#bfc5b2','left');
+    const valid=new Set(heroTreeLayout[hero]),id=valid.has(selectedHeroNode)?selectedHeroNode:heroTreeLayout[hero][0],d=heroTreeDefs[hero][id],tree=meta.heroTrees[hero]||{},rank=tree[id]||0,prereq=d.prereq?tree[d.prereq]||0:3,can=d.prereq?prereq>0:true,canBuy=can&&rank<3&&(record.skillPoints||0)>0;
+    rect(742,220,188,1,'#5d553c');txt('SELECTED NODE',748,236,8,'#aaa992','left');txt(d.name.toUpperCase(),748,254,10,'#f0d58e','left');txt('RANK '+rank+' / 3',748,272,9,rank>0?'#dcc98a':'#bfc5b2','left');
+    const wrapNodeText=(value,y,color)=>{const words=value.split(' '),lines=[];let line='';for(const word of words){const next=line?line+' '+word:word;if(next.length>34&&line){lines.push(line);line=word}else line=next}if(line)lines.push(line);lines.slice(0,2).forEach((text,i)=>txt(text,748,y+i*11,7,color,'left'))};
+    txt('CURRENT EFFECT',748,292,8,'#aaa992','left');wrapNodeText(rank>0?d.desc.replace(' per rank','')+' × '+rank:'No rank invested',308,'#bdc4af');txt('NEXT RANK EFFECT',748,338,8,'#aaa992','left');wrapNodeText(rank<3?d.desc:'Maximum rank',354,'#bdc4af');button(748,382,176,34,canBuy?'UPGRADE':rank>=3?'MAXED':!can?'LOCKED':'NO POINT');
+    let invested=0;for(const nodeId of heroTreeLayout[hero])invested+=(meta.heroTrees[hero]?.[nodeId]||0);button(748,422,176,34,invested?'RESET TREE  ◆ 5 GEMS':'RESET TREE');
+    button(236,476,226,44,'SELECT HERO');button(490,476,226,44,'BACK');return
   }
   ctx.globalAlpha=.38;rect(250,42,380,104,'#0a0d0b');for(const bx of [266,334,406,508,580]){rect(bx,54,48,92,'#121713');rect(bx+7,43,34,18,'#121713');rect(bx+7,35,7,10,'#121713');rect(bx+26,35,7,10,'#121713')}rect(378,25,204,121,'#0d110e');rect(390,14,180,24,'#101410');for(let i=0;i<5;i++)rect(396+i*40,4+(i%2)*8,22,23,'#101410');ctx.globalAlpha=1;
   ctx.fillStyle='#090c09';ctx.beginPath();ctx.moveTo(284,150);ctx.lineTo(480,126);ctx.lineTo(676,150);ctx.closePath();ctx.fill();ctx.fillStyle='#090c09';ctx.fillRect(342,91,276,34);txt('CRYPTBOUND',480,108,34,'#f8e6ae','center');rect(388,129,184,2,'#6e6040');txt('CRYSTALS  ◆ '+meta.bank+'   GEMS  ◆ '+meta.gems,480,177,12,'#f3d477','center');button(357,184,246,62,'PLAY');
@@ -539,7 +546,19 @@ function routePointerUp(e){
   // Main menu and menu sub-screens
   if(mode==='menu'){
     if(menuScreen==='dungeons'){if(hit(p.x,p.y,367,476,226,44)){menuScreen='main';dungeonDrag=null}return}
-    if(menuScreen==='hero'){if(hit(p.x,p.y,367,520,226,44)){menuScreen='main';return}for(let i=0;i<names.length;i++){const n=names[i],y=128+i*104;if(hit(p.x,p.y,786,y,126,94)&&(n==='Knight'||!!meta.unlocked[n]))selectHero(n)}if(hit(p.x,p.y,214,466,226,44)&&meta.heroTrees[hero])resetHeroTree(hero);if(hit(p.x,p.y,454,466,308,44))selectHero(hero);if(hit(p.x,p.y,214,104,126,38)){heroTab='skills';return}if(hit(p.x,p.y,348,104,126,38)){heroTab='stats';return}if(heroTab==='skills'){const defs=heroTreeDefs[hero];for(const id of heroTreeLayout[hero]){const d=defs[id];if(hit(p.x,p.y,d.x-23,d.y-23,46,46)){selectedHeroNode=id;return}}if(hit(p.x,p.y,650,426,98,30)){upgradeHeroTree(selectedHeroNode);return}}if(hit(p.x,p.y,47,366,134,38)){selectHero(hero);return}return}
+    if(menuScreen==='hero'){
+      if(hit(p.x,p.y,490,476,226,44)){menuScreen='main';return}
+      for(let i=0;i<names.length;i++){const n=names[i],y=138+i*102;if(hit(p.x,p.y,48,y,164,86)){if(n==='Knight'||!!meta.unlocked[n])selectHero(n);return}}
+      if(hit(p.x,p.y,248,108,110,34)){heroTab='skills';return}if(hit(p.x,p.y,364,108,110,34)){heroTab='stats';return}
+      if(heroTab==='skills'){
+        const coords={Knight:{Iron:[476,198],Oath:[476,270],Bastion:[476,342],Swift:[350,270],Champion:[350,342],Fury:[602,270],Stalwart:[602,342]},Archer:{Hawk:[476,198],Volley:[476,270],Deadeye:[476,342],Footwork:[350,270],Wind:[350,342],Fleet:[602,270],Talon:[602,342]},Mage:{Focus:[476,198],Weave:[476,270],Nova:[476,342],Aether:[350,270],Ward:[350,342],Flame:[602,270],Storm:[602,342]}};
+        for(const id of heroTreeLayout[hero]){const [x,y]=coords[hero][id];if(hit(p.x,p.y,x-22,y-22,44,44)){selectedHeroNode=id;return}}
+        if(hit(p.x,p.y,748,382,176,34)){upgradeHeroTree(selectedHeroNode);return}
+      }
+      if(hit(p.x,p.y,748,422,176,34)){resetHeroTree(hero);return}
+      if(hit(p.x,p.y,236,476,226,44)){selectHero(hero);return}
+      return
+    }
     if(hit(p.x,p.y,357,184,246,62)){menuScreen='dungeons';dungeonScroll=0;return}
     if(hit(p.x,p.y,190,423,170,40)){menuScreen='hero';return}
     if(hit(p.x,p.y,395,423,170,40)){mode='stronghold';return}
