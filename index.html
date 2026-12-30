@@ -14,7 +14,7 @@
 'use strict';
 (()=>{
 const canvas=document.querySelector('#screen'),ctx=canvas.getContext('2d',{alpha:false}),W=960,H=540,room={x:82,y:74,w:796,h:390};
-let choiceOpenedAt=0,pointerDownAt=new Map(),bossStartedAt=0;let scaleX=1,scaleY=1,mode='menu',characterFrom='pause',helpFrom='menu',menuScreen='main',hero='Knight',heroTab='skills',selectedHeroNode='root',level=1,score=0,runGold=0,runKills=0,runCleanFloors=0,runChestCount=0,runPurchaseCount=0,player=null,enemies=[],deaths=[],bonePiles=[],shots=[],loot=[],particles=[],particlePool=[],floaters=[],goldFlights=[],boss=null,doorsOpen=false,joy=null,aimJoy=null,skillPointer=null,keys={},elapsed=0,last=0,shake=0,mute=false,audio=null,attackFx=0,toast='',toastT=0,shopHover=-1,roomSeed=1,props=[],cover=[],traps=[],chest=null,fountain=null,shrine=null,equipPopup=null,blessingPopup=false,runBlessings={},blessingChoices=[],hpChip=0,hpPulse=0,armorFlash=0,goldPulse=0,gemPulse=0,coinPitch=0,coinPitchTimer=0,hitStop=0,redEdge=0,heroHitFlash=0,heroKnockX=0,heroKnockY=0,combo=0,comboTimer=0,killCount=0,comboTextT=0,levelBannerT=0,chestBannerT=0,shopOpen=false,shopEquipment=null,shopEquipmentBought=false,shopScroll=0,shopDrag=null,merchantLine=0,merchantLineTimer=0,campSparks=[],heavyBlows=0,shopSaleIndex=-1,floorDamaged=false,runBestRecord=false,runBossCount=0,floorCleanCounted=false,blessingPopupChoice=false,secondWindUsed=false,shopBought={},runConverted=false,dungeonComplete=false,dungeonGoldReward=0,pathFloor='normal',eliteFloor=false,restUsedIntervals={},briefingCard=1,choiceOpen=false,selectedDungeon=1,dungeonScroll=0,dungeonDrag=null,heroReturn='menu',achievementTab='RECORDS',bestiaryFilter='ALL',bestiaryScroll=0,bestiaryDrag=null,collectionScroll=0,collectionDrag=null,trophyScroll=0,trophyDrag=null,achievementFreshTap=false,achievementPointerDownAt=0;
+let choiceOpenedAt=0,pointerDownAt=new Map(),gameplayPointers=new Map(),bossStartedAt=0;let scaleX=1,scaleY=1,mode='menu',characterFrom='pause',helpFrom='menu',menuScreen='main',hero='Knight',heroTab='skills',selectedHeroNode='root',level=1,score=0,runGold=0,runKills=0,runCleanFloors=0,runChestCount=0,runPurchaseCount=0,player=null,enemies=[],deaths=[],bonePiles=[],shots=[],loot=[],particles=[],particlePool=[],floaters=[],goldFlights=[],boss=null,doorsOpen=false,joy=null,aimJoy=null,skillPointer=null,keys={},elapsed=0,last=0,shake=0,mute=false,audio=null,attackFx=0,toast='',toastT=0,shopHover=-1,roomSeed=1,props=[],cover=[],traps=[],chest=null,fountain=null,shrine=null,equipPopup=null,blessingPopup=false,runBlessings={},blessingChoices=[],hpChip=0,hpPulse=0,armorFlash=0,goldPulse=0,gemPulse=0,coinPitch=0,coinPitchTimer=0,hitStop=0,redEdge=0,heroHitFlash=0,heroKnockX=0,heroKnockY=0,combo=0,comboTimer=0,killCount=0,comboTextT=0,levelBannerT=0,chestBannerT=0,shopOpen=false,shopEquipment=null,shopEquipmentBought=false,shopScroll=0,shopDrag=null,merchantLine=0,merchantLineTimer=0,campSparks=[],heavyBlows=0,shopSaleIndex=-1,floorDamaged=false,runBestRecord=false,runBossCount=0,floorCleanCounted=false,blessingPopupChoice=false,secondWindUsed=false,shopBought={},runConverted=false,dungeonComplete=false,dungeonGoldReward=0,pathFloor='normal',eliteFloor=false,restUsedIntervals={},briefingCard=1,choiceOpen=false,selectedDungeon=1,dungeonScroll=0,dungeonDrag=null,heroReturn='menu',achievementTab='RECORDS',bestiaryFilter='ALL',bestiaryScroll=0,bestiaryDrag=null,collectionScroll=0,collectionDrag=null,trophyScroll=0,trophyDrag=null,achievementFreshTap=false,achievementPointerDownAt=0;
 const names=['Knight','Archer','Mage'],bossNames=['Crypt Warden','Giant Toad','Skeleton Head','Black Knight','Dragon of the Deep'],dungeonDefs=[{name:'The Sunken Crypt',theme:'CRYPT',tint:'#3f3024',accent:'#c9a75b'},{name:'Ashen Catacombs',theme:'ASHEN',tint:'#402b27',accent:'#d27652'},{name:'Frostbound Hollow',theme:'FROST',tint:'#233b48',accent:'#79c8d8'},{name:'Verdant Ruins',theme:'VERDANT',tint:'#263c2d',accent:'#86c77b'},{name:'Obsidian Rift',theme:'OBSIDIAN',tint:'#362744',accent:'#bf87e7'}],strongholdDefs=[['training','Training Yard','+2% damage per level',10,2,'+2% damage'],['infirmary','Infirmary','+10 max HP per level',10,2,'+10 max HP'],['treasury','Treasury','+4% dungeon gold per level',10,3,'+4% gold'],['armoury','Armoury','+1 armor per level',8,3,'+1 armor'],['chapel','Chapel','+1% crit chance per level',8,3,'+1% crit'],['watchtower','Watchtower','Unlock heroes: Archer, then Mage',2,5,'hero unlock'],['scriptorium','Scriptorium','+1 gem per dungeon boss kill per level',5,4,'+1 gem/boss'],['stable','Stable','COMING SOON',0,0,'locked']];
 const heroTreeDefs={
  Knight:{Iron:{x:480,y:136,branch:'A',name:'Iron Guard',desc:'+3% shield damage reduction per rank',prereq:null},Oath:{x:480,y:226,branch:'A',name:'Oathbound',desc:'+12 max HP per rank',prereq:'Iron'},Bastion:{x:480,y:316,branch:'A',name:'Bastion',desc:'+1 armor per rank',prereq:'Oath'},Swift:{x:398,y:226,branch:'B',name:'Swift Parry',desc:'-4% attack cooldown per rank',prereq:null},Champion:{x:398,y:316,branch:'B',name:'Champion',desc:'+6% damage per rank',prereq:'Swift'},Fury:{x:562,y:226,branch:'C',name:'Battle Fury',desc:'+4% damage while below 50% HP per rank',prereq:null},Stalwart:{x:562,y:316,branch:'C',name:'Stalwart',desc:'+8 shield on skill each rank',prereq:'Fury'}},
@@ -265,7 +265,8 @@ function separateEnemies(){
  player.x=clamp(player.x,room.x+18,room.x+room.w-18);
  player.y=clamp(player.y,room.y+20,room.y+room.h-20);
 }
-function clearGameplayPointers(){joy=null;aimJoy=null;keys={};if(skillPointer!==null){skillPointer=null;if(player&&hero==='Mage'){player.charged=false;player.skillHold=0;player.chargeT=0}}}
+function clearGameplayPointers(){joy=null;aimJoy=null;keys={};gameplayPointers.clear();if(skillPointer!==null){skillPointer=null;if(player&&hero==='Mage'){player.charged=false;player.skillHold=0;player.chargeT=0}}}
+function releaseGameplayPointer(pointerId){const role=gameplayPointers.get(pointerId);if(!role)return false;gameplayPointers.delete(pointerId);if(role==='MOVE'&&joy?.id===pointerId)joy=null;if(role==='AIM'&&aimJoy?.id===pointerId)aimJoy=null;if(role==='SKILL'&&skillPointer===pointerId){releaseSkill();skillPointer=null}return true}
 function updateStick(stick,p,curve){let dx=p.x-stick.px,dy=p.y-stick.py,d=Math.hypot(dx,dy)||1;if(d>60){const follow=d-60;stick.px+=dx/d*(d-60);stick.py+=dy/d*(d-60);dx=p.x-stick.px;dy=p.y-stick.py;d=60}const radial=Math.min(1,d/60),deadzone=.12,amount=radial<=deadzone?0:(radial-deadzone)/(1-deadzone),shaped=curve?Math.pow(amount,1.5):amount;stick.x=dx/d*shaped;stick.y=dy/d*shaped;stick.rawX=dx/60;stick.rawY=dy/60;stick.mag=amount;stick.tx=p.x;stick.ty=p.y}
 function assistedAim(){let dx=aimJoy.x,dy=aimJoy.y,angle=Math.atan2(dy,dx),nearest=null,nearestD=Infinity;for(const target of [...enemies,...(boss?[boss]:[])]){if(target.hp<=0)continue;const tx=target.x-player.x,ty=target.y-player.y,d=Math.hypot(tx,ty)||1,diff=Math.atan2(Math.sin(Math.atan2(ty,tx)-angle),Math.cos(Math.atan2(ty,tx)-angle));if(Math.abs(diff)<=Math.PI/12&&d<nearestD){nearest=target;nearestD=d}}if(nearest){const diff=Math.atan2(nearest.y-player.y,nearest.x-player.x)-angle;angle+=clamp(Math.atan2(Math.sin(diff),Math.cos(diff)), -Math.PI/12, Math.PI/12)}return{x:Math.cos(angle),y:Math.sin(angle)}}
 function choiceScreenPaused(){return choiceOpen||equipPopup||blessingPopup||blessingPopupChoice||mode==='briefing'||mode==='character'||mode==='pause'||shopOpen}
@@ -510,16 +511,23 @@ function routePointerDown(e){
       }
       return
     }
-    const moveRadius=60;
-    if(!joy){
-      joy={x:0,y:0,px:clamp(p.x,moveRadius,W/2),py:clamp(p.y,540-moveRadius,540-moveRadius),id:e.pointerId||p.id};
-      joy.px=p.x;joy.py=p.y;
-      updateStick(joy,p,1.5);
-    }
+    const pointerId=e.pointerId??p.id;
+    if(gameplayPointers.has(pointerId))return;
     const skillHit=p.x>=810&&p.x<=874&&p.y>=322&&p.y<=386;
-    if(skillHit&&!shopOpen){skillPointer=e.pointerId||p.id;useSkill();return}
-    if(!aimJoy){
-      aimJoy={x:0,y:0,px:p.x,py:p.y,id:e.pointerId||p.id};
+    if(skillHit){
+      gameplayPointers.set(pointerId,'SKILL');
+      if(skillPointer===null){skillPointer=pointerId;useSkill()}
+      return
+    }
+    // Keep gameplay UI taps out of the two stick zones.
+    if(hit(p.x,p.y,746,14,132,46))return;
+    const role=p.x<W/2?'MOVE':'AIM';
+    gameplayPointers.set(pointerId,role);
+    if(role==='MOVE'&&!joy){
+      joy={x:0,y:0,px:p.x,py:p.y,id:pointerId};
+      updateStick(joy,p,1.5);
+    }else if(role==='AIM'&&!aimJoy){
+      aimJoy={x:0,y:0,px:p.x,py:p.y,id:pointerId};
       updateStick(aimJoy,p,0);
     }
   }
@@ -528,23 +536,20 @@ canvas.addEventListener('pointerdown',routePointerDown);
 
 
 canvas.addEventListener('pointermove',e=>{e.preventDefault();if(portraitMode)return;const p=point(e);if(dungeonDrag&&(e.pointerId===undefined||e.pointerId===dungeonDrag.id)){const d=dungeonDrag;if(Math.hypot(p.x-d.startX,p.y-d.startY)>6)d.moved=true;if(d.moved){const maxScroll=Math.max(0,15*174-888+58);dungeonScroll=clamp(d.scroll-(p.x-d.startX),0,maxScroll)}return}for(const dragInfo of [{d:bestiaryDrag,kind:'BESTIARY'},{d:collectionDrag,kind:'COLLECTION'},{d:trophyDrag,kind:'TROPHIES'}]){const d=dragInfo.d;if(d&&(e.pointerId===undefined||e.pointerId===d.id)){const dy=p.y-d.y;if(Math.hypot(p.x-d.startX,p.y-d.startY)>6)d.moved=true;if(d.moved){let maxScroll=0;if(dragInfo.kind==='BESTIARY')maxScroll=Math.max(0,11*58-286);else if(dragInfo.kind==='COLLECTION')maxScroll=achievementCollectionMaxScroll();else maxScroll=Math.max(0,5*62-340);const value=clamp(d.scroll-dy,0,maxScroll);if(dragInfo.kind==='BESTIARY')bestiaryScroll=value;else if(dragInfo.kind==='COLLECTION')collectionScroll=value;else trophyScroll=value}return}}if(shopDrag&&(e.pointerId===undefined||e.pointerId===shopDrag.id)){const dy=p.y-shopDrag.y,dx=p.x-shopDrag.startX;if(Math.hypot(dx-dy*0,dy)>10)shopDrag.moved=true;const rowCount=offers.length+1,maxScroll=Math.max(0,rowCount*92-276);if(shopDrag.track){const trackY=131,trackH=276,thumbH=clamp(trackH*276/Math.max(276,rowCount*92),28,trackH),thumbTravel=trackH-thumbH;shopScroll=maxScroll?clamp(((p.y-shopDrag.grabOffset-trackY)/thumbTravel)*maxScroll,0,maxScroll):0}else{shopScroll=clamp(shopDrag.scroll-dy,0,maxScroll)}return}
-   if(joy&&(e.pointerId===undefined||e.pointerId===joy.id)){updateStick(joy,p,1.5);return}
-   if(aimJoy&&(e.pointerId===undefined||e.pointerId===aimJoy.id)){updateStick(aimJoy,p,0);return}});
+   const pointerId=e.pointerId??p.id,role=gameplayPointers.get(pointerId);if(role==='MOVE'&&joy?.id===pointerId){updateStick(joy,p,1.5);return}
+   if(role==='AIM'&&aimJoy?.id===pointerId){updateStick(aimJoy,p,0);return}});
 function routePointerUp(e){
   const pointerId=e.pointerId??0,downAt=pointerDownAt.get(pointerId);
   pointerDownAt.delete(pointerId);
   const freshChoiceTap=downAt!==undefined&&downAt>=choiceOpenedAt+500&&choiceReady();
   if(portraitMode)return;
   const p=point(e);
+  if(releaseGameplayPointer(pointerId))return;
 
   // Finish drag gestures and return if the pointer belongs to one.
   if(dungeonDrag&&(e.pointerId===undefined||e.pointerId===dungeonDrag.id)){const d=dungeonDrag;if(!d.moved&&hit(p.x,p.y,36,96,888,350)){for(let i=0;i<5;i++){const x=58+i*174-dungeonScroll;if(hit(p.x,p.y,x+18,334,120,42)&&meta.dungeonProgress.unlocked[i]){selectedDungeon=i+1;dungeonDrag=null;startRun();return}}}dungeonDrag=null;return}
   for(const dragInfo of [{d:bestiaryDrag,kind:'BESTIARY'},{d:collectionDrag,kind:'COLLECTION'},{d:trophyDrag,kind:'TROPHIES'}]){const d=dragInfo.d;if(d&&(e.pointerId===undefined||e.pointerId===d.id)){if(dragInfo.kind==='BESTIARY')bestiaryDrag=null;else if(dragInfo.kind==='COLLECTION')collectionDrag=null;else trophyDrag=null;return}}
-  if(skillPointer!==null&&(e.pointerId===undefined||e.pointerId===skillPointer)){releaseSkill();skillPointer=null}
   if(shopDrag&&(e.pointerId===undefined||e.pointerId===shopDrag.id)){const d=shopDrag;if(!d.moved&&performance.now()-d.tapTime<450){const lx=120,ly=131,lw=720,rowH=92,top=ly;for(let i=0;i<offers.length;i++){const y=top+i*rowH-shopScroll;if(p.y>=ly&&p.y<=407&&hit(p.x,p.y,lx+lw-132,y+10,98,64)){buy(i);shopDrag=null;break}}if(shopDrag){const heavyY=top+offers.length*rowH-shopScroll;if(p.y>=ly&&p.y<=407&&hit(p.x,p.y,lx+lw-132,heavyY+10,98,64)){buyHeavyBlows();shopDrag=null}else{const eqY=top+(offers.length+1)*rowH-shopScroll;if(p.y>=ly&&p.y<=407&&hit(p.x,p.y,lx+lw-132,eqY+10,98,64)){if(shopEquipment&&!shopEquipmentBought)buyShopEquipment();shopDrag=null}}}}shopDrag=null;return}
-  if(joy&&(e.pointerId===undefined||e.pointerId===joy.id))joy=null;
-  if(aimJoy&&(e.pointerId===undefined||e.pointerId===aimJoy.id))aimJoy=null;
-  keys={}
 
   // Dungeon briefing
   if(mode==='briefing'){if(hit(p.x,p.y,367,413,226,48)){if(briefingCard===1)briefingCard=2;else{mode='play';last=performance.now()}}return}
@@ -598,7 +603,7 @@ function routePointerUp(e){
   }
 }
 canvas.addEventListener('pointerup',routePointerUp);
-canvas.addEventListener('pointercancel',e=>{if(dungeonDrag&&(e.pointerId===undefined||e.pointerId===dungeonDrag.id))dungeonDrag=null;if(bestiaryDrag&&(e.pointerId===undefined||e.pointerId===bestiaryDrag.id))bestiaryDrag=null;if(collectionDrag&&(e.pointerId===undefined||e.pointerId===collectionDrag.id))collectionDrag=null;if(trophyDrag&&(e.pointerId===undefined||e.pointerId===trophyDrag.id))trophyDrag=null;if(skillPointer!==null&&(e.pointerId===undefined||e.pointerId===skillPointer)){releaseSkill();skillPointer=null}if(shopDrag&&(e.pointerId===undefined||e.pointerId===shopDrag.id))shopDrag=null;if(joy&&(e.pointerId===undefined||e.pointerId===joy.id))joy=null;if(aimJoy&&(e.pointerId===undefined||e.pointerId===aimJoy.id))aimJoy=null;keys={};});
+canvas.addEventListener('pointercancel',e=>{const pointerId=e.pointerId??0;pointerDownAt.delete(pointerId);if(releaseGameplayPointer(pointerId))return;if(dungeonDrag?.id===pointerId)dungeonDrag=null;if(bestiaryDrag?.id===pointerId)bestiaryDrag=null;if(collectionDrag?.id===pointerId)collectionDrag=null;if(trophyDrag?.id===pointerId)trophyDrag=null;if(shopDrag?.id===pointerId)shopDrag=null});
 canvas.addEventListener('wheel',e=>{if(portraitMode)return;if(mode==='menu'&&menuScreen==='dungeons'){e.preventDefault();const maxScroll=Math.max(0,15*174-888+58);dungeonScroll=clamp(dungeonScroll+(e.deltaY||e.deltaX),0,maxScroll);return}if(mode==='achievements'){e.preventDefault();if(achievementTab==='BESTIARY'){const maxScroll=Math.max(0,11*58-286);bestiaryScroll=clamp(bestiaryScroll+(e.deltaY||e.deltaX),0,maxScroll)}else if(achievementTab==='COLLECTION'){const maxScroll=achievementCollectionMaxScroll();collectionScroll=clamp(collectionScroll+(e.deltaY||e.deltaX),0,maxScroll)}else if(achievementTab==='TROPHIES'){const maxScroll=Math.max(0,5*62-340);trophyScroll=clamp(trophyScroll+(e.deltaY||e.deltaX),0,maxScroll)}return}if(!shopOpen)return;e.preventDefault();const rowCount=offers.length+1,maxScroll=Math.max(0,rowCount*92-276);shopScroll=clamp(shopScroll+(e.deltaY>0?28:-28),0,maxScroll);},{passive:false});
 
 window.addEventListener('keydown',e=>{if(portraitMode||mode==='briefing'){e.preventDefault();return}if(blessingPopupChoice&&blessingChoices.length){if(e.key==='Escape'||e.key==='p'||e.key==='P'||e.key===' '||e.key.toLowerCase()==='q'||e.key.toLowerCase()==='shift')e.preventDefault();return}keys[e.key.toLowerCase()]=true;if(e.key===' '){e.preventDefault();attack()}if(e.key.toLowerCase()==='q'||e.key.toLowerCase()==='shift'){e.preventDefault();useSkill()}if(e.key==='Escape'||e.key==='p'||e.key==='P'){if(mode==='play'&&shopOpen&&e.key==='Escape'){shopOpen=false;joy=null;toast='SAFE CAMP';toastT=.8}else if(mode==='play')mode='pause';else if(mode==='pause')mode='play'}});
