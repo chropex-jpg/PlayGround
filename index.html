@@ -441,12 +441,16 @@ function drawMenu(){rect(0,0,W,H,'#130d09');drawRoom();drawRoomTrim();rect(0,0,W
 
     panel(236,96,480,368);button(248,108,110,34,'SKILLS',heroTab==='skills'?'#80622e':'#3a412f');button(364,108,110,34,'STATS',heroTab==='stats'?'#80622e':'#3a412f');
     if(heroTab==='skills'){
-      const defs=heroTreeDefs[hero],tree=meta.heroTrees[hero]||{},valid=new Set(heroTreeLayout[hero]);
-      txt('3 BRANCHES  ·  15 NODES',476,164,9,'#9fa78f','center');
-      const displayed={Knight:['Iron','Oath','Bastion','Swift','Champion','Fury','Stalwart'],Archer:['Hawk','Volley','Deadeye','Footwork','Wind','Fleet','Talon'],Mage:['Focus','Weave','Nova','Aether','Ward','Flame','Storm']};
-      const coords={Knight:{Iron:[476,198],Oath:[476,270],Bastion:[476,342],Swift:[350,270],Champion:[350,342],Fury:[602,270],Stalwart:[602,342]},Archer:{Hawk:[476,198],Volley:[476,270],Deadeye:[476,342],Footwork:[350,270],Wind:[350,342],Fleet:[602,270],Talon:[602,342]},Mage:{Focus:[476,198],Weave:[476,270],Nova:[476,342],Aether:[350,270],Ward:[350,342],Flame:[602,270],Storm:[602,342]}};
-      for(const id of displayed[hero]){const d=defs[id];if(d.prereq){const p=coords[hero][d.prereq],q=coords[hero][id],rank=tree[d.prereq]||0;ctx.strokeStyle=rank>0?'#a58a4c':'#3d4338';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(p[0],p[1]+20);ctx.lineTo(q[0],q[1]-20);ctx.stroke()}}
-      for(const id of displayed[hero]){const d=defs[id],[x,y]=coords[hero][id],rank=tree[id]||0,selected=selectedHeroNode===id,prereq=d.prereq?tree[d.prereq]||0:3,available=prereq>0&&rank<3,locked=!d.prereq?false:prereq<=0;rect(x-22,y-22,44,44,selected?'#d1ad62':rank>0?'#6f7d55':locked?'#252820':'#30352a');rect(x-17,y-17,34,34,available?'#1f281c':'#242820');txt(String(rank),x,y+5,14,rank>0?'#f6df91':locked?'#777f70':'#b7bcae','center');txt(d.name.toUpperCase(),x,y+38,7,locked?'#777f70':rank>0?'#dcc98a':'#c3c7b7','center');if(locked)txt('LOCKED',x,y+49,6,'#b6aa8a','center')}
+      const defs=heroTreeDefs[hero],tree=meta.heroTrees[hero]||{},columns=['A','B','C'].map(branch=>heroTreeLayout[hero].filter(id=>defs[id].branch===branch)),xs=[316,476,636],ys=[194,246,298,350,402];
+      for(let col=0;col<3;col++){
+        const x=xs[col],ids=columns[col],root=ids.find(id=>!defs[id].prereq);txt((root?defs[root].name:'BRANCH').toUpperCase(),x,164,8,'#9fa78f','center');
+        ctx.strokeStyle='#3d4338';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(x,ys[0]);ctx.lineTo(x,ys[ys.length-1]);ctx.stroke();
+        for(let row=0;row<ys.length;row++){
+          const id=ids[row]||null,d=id?defs[id]:null,y=ys[row],rank=d?(tree[id]||0):0,prereq=d&&d.prereq?(tree[d.prereq]||0):3,locked=d?!!d.prereq&&prereq<=0:true,selected=d&&selectedHeroNode===id,available=!!d&&prereq>0&&rank<3;
+          ctx.save();ctx.translate(x,y);ctx.rotate(Math.PI/4);rect(-13,-13,26,26,selected?'#d1ad62':rank>0?'#6f7d55':locked?'#252820':'#30352a');rect(-9,-9,18,18,available?'#1f281c':'#242820');ctx.restore();
+          txt(String(rank),x,y+4,12,rank>0?'#f6df91':locked?'#777f70':'#b7bcae','center');txt(d?d.name.toUpperCase():'SEALED',x,y+25,7,locked?'#777f70':rank>0?'#dcc98a':'#c3c7b7','center');if(locked)txt('LOCKED',x,y+35,6,'#b6aa8a','center')
+        }
+      }
     }else{
       txt(hero.toUpperCase(),476,164,12,'#f0d58e','center');const s=heroStats[hero],tree=meta.heroTrees[hero]||{},damage=s.damage*(1+(hero==='Knight'?heroTreeBonus(hero,'Champion')*.06:hero==='Archer'?heroTreeBonus(hero,'Volley')*.04:hero==='Mage'?heroTreeBonus(hero,'Focus')*.05:0)),hp=s.hp+(hero==='Knight'?heroTreeBonus(hero,'Oath')*12:hero==='Mage'?heroTreeBonus(hero,'Flame')*12:0)+(meta.stronghold.infirmary||0)*10,armor=(meta.stronghold.armoury||0)+(hero==='Knight'?heroTreeBonus(hero,'Bastion'):hero==='Mage'?heroTreeBonus(hero,'Ward')*2:0),crit=.1+(meta.stronghold.chapel||0)*.01+(hero==='Archer'?heroTreeBonus(hero,'Hawk')*.02:0);const stats=[['MAX HP',Math.round(hp)],['DAMAGE',Math.round(damage)],['MOVE SPEED',Math.round(s.speed*(1+(hero==='Archer'?heroTreeBonus(hero,'Wind')*.03:0)))],['ARMOR',armor],['CRIT CHANCE',Math.round(crit*100)+'%']];stats.forEach((st,i)=>{const y=205+i*38;txt(st[0],256,y,9,'#adb49d','left');txt(String(st[1]),696,y,12,'#eed997','right')})
     }
@@ -551,8 +555,8 @@ function routePointerUp(e){
       for(let i=0;i<names.length;i++){const n=names[i],y=138+i*102;if(hit(p.x,p.y,48,y,164,86)){if(n==='Knight'||!!meta.unlocked[n])selectHero(n);return}}
       if(hit(p.x,p.y,248,108,110,34)){heroTab='skills';return}if(hit(p.x,p.y,364,108,110,34)){heroTab='stats';return}
       if(heroTab==='skills'){
-        const coords={Knight:{Iron:[476,198],Oath:[476,270],Bastion:[476,342],Swift:[350,270],Champion:[350,342],Fury:[602,270],Stalwart:[602,342]},Archer:{Hawk:[476,198],Volley:[476,270],Deadeye:[476,342],Footwork:[350,270],Wind:[350,342],Fleet:[602,270],Talon:[602,342]},Mage:{Focus:[476,198],Weave:[476,270],Nova:[476,342],Aether:[350,270],Ward:[350,342],Flame:[602,270],Storm:[602,342]}};
-        for(const id of heroTreeLayout[hero]){const [x,y]=coords[hero][id];if(hit(p.x,p.y,x-22,y-22,44,44)){selectedHeroNode=id;return}}
+        const xs=[316,476,636],ys=[194,246,298,350,402],defs=heroTreeDefs[hero];
+        for(const id of heroTreeLayout[hero]){const d=defs[id],branch=['A','B','C'].indexOf(d.branch),row=heroTreeLayout[hero].filter(nodeId=>defs[nodeId].branch===d.branch).indexOf(id),x=xs[branch],y=ys[row];if(hit(p.x,p.y,x-18,y-18,36,36)){selectedHeroNode=id;return}}
         if(hit(p.x,p.y,748,382,176,34)){upgradeHeroTree(selectedHeroNode);return}
       }
       if(hit(p.x,p.y,748,422,176,34)){resetHeroTree(hero);return}
