@@ -19,10 +19,21 @@ let knight={x:270,y:510,a:0,inv:0,slash:0,trail:[],moveScale:1,cool:0}, enemies=
 let battleActive=false,spawnClock=0,bossSpawned=false,stageDeaths=0,screen='title',halberdClock=0,bowClock=0,horseChargeTimer=0,horseChargeCooldown=0,chargeDir={x:0,y:0},chargeHit=new Set(),shieldClocks=[0,0,0];
 let hitStop=0,feedbackT=0,audioContext=null;
 const PARTICLE_LIMIT=500,PROJECTILE_LIMIT=200;
+const pools={effects:[],slashes:[],projectiles:[],drops:[]};
+function reuse(pool,values){const item=pools[pool].pop()||{};Object.assign(item,values);return item}
+function release(pool,item,limit){if(pools[pool].length<limit)pools[pool].push(item)}
+const GRID_SIZE=220,GRID_COLS=Math.ceil(MW/GRID_SIZE),GRID_ROWS=Math.ceil(MH/GRID_SIZE),enemyGrid=Array.from({length:GRID_COLS*GRID_ROWS},()=>[]),nearby=[];
+let enemyGridReady=false,viewLeft=0,viewTop=0,viewRight=W,viewBottom=H;
+function buildEnemyGrid(){for(const cell of enemyGrid)cell.length=0;for(const e of enemies){const col=clamp((e.x/GRID_SIZE)|0,0,GRID_COLS-1),row=clamp((e.y/GRID_SIZE)|0,0,GRID_ROWS-1);enemyGrid[row*GRID_COLS+col].push(e)}enemyGridReady=true}
+function collectNearbyEnemies(x,y,radius){nearby.length=0;if(!enemyGridReady)return nearby;const minCol=clamp(Math.floor((x-radius)/GRID_SIZE),0,GRID_COLS-1),maxCol=clamp(Math.floor((x+radius)/GRID_SIZE),0,GRID_COLS-1),minRow=clamp(Math.floor((y-radius)/GRID_SIZE),0,GRID_ROWS-1),maxRow=clamp(Math.floor((y+radius)/GRID_SIZE),0,GRID_ROWS-1);for(let row=minRow;row<=maxRow;row++)for(let col=minCol;col<=maxCol;col++){const cell=enemyGrid[row*GRID_COLS+col];for(let i=0;i<cell.length;i++)nearby.push(cell[i])}return nearby}
+function isOnScreen(x,y,pad=0){return x>=viewLeft-pad&&x<=viewRight+pad&&y>=viewTop-pad&&y<=viewBottom+pad}
 function feedVibrate(pattern){try{if(settings.vibration&&typeof navigator!=='undefined'&&typeof navigator.vibrate==='function')navigator.vibrate(pattern)}catch(err){}}
 function feedSound(freq=180,duration=.04,volume=.025,type='square'){if(!settings.sound)return;try{const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;audioContext=audioContext||new AC();if(audioContext.state==='suspended')audioContext.resume();const o=audioContext.createOscillator(),g=audioContext.createGain();o.type=type;o.frequency.value=freq;g.gain.setValueAtTime(volume,audioContext.currentTime);g.gain.exponentialRampToValueAtTime(.0001,audioContext.currentTime+duration);o.connect(g);g.connect(audioContext.destination);o.start();o.stop(audioContext.currentTime+duration)}catch(err){}}
-function addFeedback(kind,x,y,amount=0){if(!effects.length||effects.length<PARTICLE_LIMIT){effects.push({kind,x,y,life:.5,max:.5,amount:Math.round(amount),vx:0,vy:-22,a:0})}else effects[0]={kind,x,y,life:.5,max:.5,amount:Math.round(amount),vx:0,vy:-22,a:0};if(effects.length>PARTICLE_LIMIT)effects.length=PARTICLE_LIMIT}
-function addDust(x,y,count=5){for(let i=0;i<count&&effects.length<PARTICLE_LIMIT;i++){const a=rand(0,Math.PI*2),speed=rand(10,34);effects.push({kind:'dust',x:x+rand(-8,8),y:y+rand(-3,4),life:rand(.25,.48),max:.48,vx:Math.cos(a)*speed,vy:Math.sin(a)*speed-8,a:rand(0,7)})}}
+function addFeedback(kind,x,y,amount=0){const values={kind,x,y,life:.5,max:.5,amount:Math.round(amount),vx:0,vy:-22,a:0};if(effects.length<PARTICLE_LIMIT)effects.push(reuse('effects',values));else Object.assign(effects[0],values)}
+ function addSlash(x,y,a,life){if(slashes.length<PROJECTILE_LIMIT)slashes.push(reuse('slashes',{x,y,a,life}));else Object.assign(slashes[0],{x,y,a,life})}
+ function addDrop(values){if(drops.length<PROJECTILE_LIMIT)drops.push(reuse('drops',values))}
+ function addProjectile(values){if(projectiles.length<PROJECTILE_LIMIT)projectiles.push(reuse('projectiles',values))}
+function addDust(x,y,count=5){for(let i=0;i<count&&effects.length<PARTICLE_LIMIT;i++){const a=rand(0,Math.PI*2),speed=rand(10,34);effects.push(reuse('effects',{kind:'dust',x:x+rand(-8,8),y:y+rand(-3,4),life:rand(.25,.48),max:.48,vx:Math.cos(a)*speed,vy:Math.sin(a)*speed-8,a:rand(0,7)}))}}
 function addDamageText(x,y,damage){addFeedback('damage',x,y,clamp(damage,1,999));}
 function addRewardText(kind,x,y,amount){addFeedback(kind,x,y,amount);}
 function drawFeedback(fx){const alpha=clamp(fx.life/fx.max,0,1),rise=(1-alpha)*24;ctx.save();ctx.globalAlpha=alpha;if(fx.kind==='dust'){ctx.fillStyle='#c9b88a';ctx.fillRect(fx.x-2,fx.y-2,4,4)}else if(fx.kind==='shine'){ctx.translate(fx.x,fx.y);ctx.rotate(feedbackT*5);ctx.strokeStyle='#fff0a8';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(-9,0);ctx.lineTo(9,0);ctx.moveTo(0,-9);ctx.lineTo(0,9);ctx.stroke()}else{const colors={damage:'#fff1d2',gold:'#f4d36f',heal:'#9de0a0',hurt:'#ff9384',upgrade:'#ffe58a'};ctx.fillStyle=colors[fx.kind]||'#fff1d2';ctx.font=fx.kind==='upgrade'?'bold 16px Georgia':'bold 13px Georgia';ctx.textAlign='center';ctx.strokeStyle='rgba(25,20,16,.9)';ctx.lineWidth=3;const text=fx.kind==='damage'?String(fx.amount):fx.kind==='gold'?'+'+fx.amount+' gold':fx.kind==='heal'?'+'+fx.amount+' HP':fx.kind==='hurt'?'-'+Math.ceil(fx.amount)+' HP':'UPGRADE!';ctx.strokeText(text,fx.x,fx.y-rise);ctx.fillText(text,fx.x,fx.y-rise)}ctx.restore()}
@@ -94,7 +105,8 @@ function reset(){
  campaign.pendingBoss=null;
  bossSpawned=false;
  knight={x:MW/2,y:MH/2,a:0,inv:0,slash:0,trail:[],moveScale:1,cool:0};
- enemies=[];props=[];drops=[];slashes=[];projectiles=[];
+ for(const item of effects)release('effects',item,PARTICLE_LIMIT);for(const item of slashes)release('slashes',item,PROJECTILE_LIMIT);for(const item of projectiles)release('projectiles',item,PROJECTILE_LIMIT);for(const item of drops)release('drops',item,PROJECTILE_LIMIT);
+ enemies=[];props=[];drops.length=0;slashes.length=0;projectiles.length=0;effects.length=0;enemyGridReady=false;
  choiceT=23;state.time=0;shake=0;joy.active=false;joy.dx=0;joy.dy=0;
  makeProps();
  running=true;paused=false;document.getElementById('pauseButton').classList.remove('hidden');
@@ -149,7 +161,8 @@ function makeProps(){
 }
 function propRadius(p){return ({wagon:37,fence:30,stone:22,tree:25,house:40,well:32,wall:40,gate:40,stall:34,banner:18,relic:26})[p.type]||24}
 function knockback(e,push){return push*(e.kind==='armored'||e.kind==='knight'||e.kind==='captain'||e.kind==='general'?0.5:1)}
-function enemyDamageBuff(e){return enemies.some(b=>b!==e&&b.kind==='banner'&&!b.dead&&Math.hypot(e.x-b.x,e.y-b.y)<190)?1.25:1}
+function hasNearbyBanner(e){if(!enemyGridReady)return false;const radius=190,minCol=clamp(Math.floor((e.x-radius)/GRID_SIZE),0,GRID_COLS-1),maxCol=clamp(Math.floor((e.x+radius)/GRID_SIZE),0,GRID_COLS-1),minRow=clamp(Math.floor((e.y-radius)/GRID_SIZE),0,GRID_ROWS-1),maxRow=clamp(Math.floor((e.y+radius)/GRID_SIZE),0,GRID_ROWS-1);for(let row=minRow;row<=maxRow;row++)for(let col=minCol;col<=maxCol;col++){const cell=enemyGrid[row*GRID_COLS+col];for(let i=0;i<cell.length;i++){const b=cell[i];if(b!==e&&b.kind==='banner'&&!b.dead&&Math.hypot(e.x-b.x,e.y-b.y)<190)return true}}return false}
+ function enemyDamageBuff(e){return hasNearbyBanner(e)?1.25:1}
 function resolvePlayerProps(){
  for(const p of props){
   if(!p.solid)continue;
@@ -170,7 +183,7 @@ function resolveEnemyProps(e,dx,dy,dt){
 function spawnEnemy(delay,x,y){const kind=Math.random()<.42?'spear':'fork',a=rand(0,Math.PI*2),d=rand(560,720);enemies.push({x:x??clamp(knight.x+Math.cos(a)*d,24,MW-24),y:y??clamp(knight.y+Math.sin(a)*d,90,MH-24),type:kind,hp:typeHp(),maxHp:30,speed:rand(34,48),a:0,hit:0,seed:rand(0,6),gold:0,kind,telegraph:0})}
 function typeHp(){return rand(18,22)}
 function loop(now){if(!running)return;let dt=Math.min(.033,(now-last)/1000);last=now;if(hitStop>0){hitStop=Math.max(0,hitStop-dt);draw()}else if(!paused){update(dt);draw()}else draw();requestAnimationFrame(loop)}
-function update(dt){t+=dt;state.time+=dt;persistClock+=dt;feedbackT+=dt;for(let i=effects.length-1;i>=0;i--){const fx=effects[i];fx.life-=dt;fx.x+=(fx.vx||0)*dt;fx.y+=(fx.vy||0)*dt;if(fx.kind==='dust')fx.vy+=35*dt;if(fx.life<=0)effects.splice(i,1)}if(persistClock>=5){persistClock=0;saveGame()}choiceT-=dt;knight.inv=Math.max(0,knight.inv-dt);knight.slash=Math.max(0,knight.slash-dt);halberdClock-=dt;bowClock-=dt;
+function update(dt){dt=Math.min(.033,Math.max(0,dt));viewLeft=clamp(knight.x-W/2,0,MW-W);viewTop=clamp(knight.y-H/2,72,MH-H);viewRight=viewLeft+W;viewBottom=viewTop+H;buildEnemyGrid();t+=dt;state.time+=dt;persistClock+=dt;feedbackT+=dt;for(let i=effects.length-1;i>=0;i--){const fx=effects[i];fx.life-=dt;fx.x+=(fx.vx||0)*dt;fx.y+=(fx.vy||0)*dt;if(fx.kind==='dust')fx.vy+=35*dt;if(fx.life<=0){effects[i]=effects[effects.length-1];effects.pop();release('effects',fx,PARTICLE_LIMIT)}}if(persistClock>=5){persistClock=0;saveGame()}choiceT-=dt;knight.inv=Math.max(0,knight.inv-dt);knight.slash=Math.max(0,knight.slash-dt);halberdClock-=dt;bowClock-=dt;
  let vx=0,vy=0;if(keys.ArrowLeft||keys.KeyA)vx--;if(keys.ArrowRight||keys.KeyD)vx++;if(keys.ArrowUp||keys.KeyW)vy--;if(keys.ArrowDown||keys.KeyS)vy++;if(joy.active){vx+=joy.dx;vy+=joy.dy}let l=Math.hypot(vx,vy);if(l>1){vx/=l;vy/=l}
  if((keys.Space||chargeRequested)&&campaign.horseCharge&&horseChargeCooldown<=0&&l>.08){chargeDir={x:vx,y:vy};horseChargeTimer=.55;horseChargeCooldown=3.5;chargeHit=new Set();addFeedback('shine',knight.x,knight.y);addDust(knight.x,knight.y,6);feedSound(110,.07,.035,'sawtooth');feedVibrate(18)}
   chargeRequested=false;
@@ -200,8 +213,8 @@ function update(dt){t+=dt;state.time+=dt;persistClock+=dt;feedbackT+=dt;for(let 
    if(e.kind==='spear'||e.kind==='archer'||e.kind==='crossbow'){const preferred=e.kind==='spear'?76:e.kind==='archer'?250:300,dead=e.kind==='spear'?34:180;if(d<dead){mx=-mx;my=-my}else if(d<preferred-22){mx=-mx*.7;my=-my*.7}else if(d<preferred+22){mx=0;my=0}}
    if(e.recover>0){e.recover=Math.max(0,e.recover-dt);mx*=e.boss?0:.15;my*=e.boss?0:.15}if(e.boss&&(e.sigTimer>0||e.recover>0)){mx=0;my=0}
   for(const p of props){let px=e.x-p.x,py=e.y-p.y,pd=Math.hypot(px,py)||1;if(p.solid&&pd<p.w*.85){mx+=px/pd*2.4;my+=py/pd*2.4}}
-  for(const o of enemies){if(o===e)continue;let ox=e.x-o.x,oy=e.y-o.y,od=Math.hypot(ox,oy);if(od<12&&od>0){mx+=ox/od*1.8;my+=oy/od*1.8}}
-  let ml=Math.hypot(mx,my)||1;const buff=enemies.some(b=>b.kind==='banner'&&b!==e&&!b.dead&&Math.hypot(e.x-b.x,e.y-b.y)<190)?1.22:1,step=resolveEnemyProps(e,mx,my,dt)*e.speed*buff*(e.kind==='armored'?.82:1)*dt;
+  const neighbors=collectNearbyEnemies(e.x,e.y,190);for(let i=0;i<neighbors.length;i++){const o=neighbors[i];if(o===e)continue;let ox=e.x-o.x,oy=e.y-o.y,od=Math.hypot(ox,oy);if(od<12&&od>0){mx+=ox/od*1.8;my+=oy/od*1.8}}
+  let ml=Math.hypot(mx,my)||1;const buff=hasNearbyBanner(e)?1.22:1,step=resolveEnemyProps(e,mx,my,dt)*e.speed*buff*(e.kind==='armored'?.82:1)*dt;
   e.x=clamp(e.x+(mx/ml)*step,12,MW-12);e.y=clamp(e.y+(my/ml)*step,78,MH-10);
   resolveEnemyProps(e,mx,my,dt);e.a=Math.atan2(knight.y-e.y,knight.x-e.x);
   if(d<24&&knight.inv<=0&&e.contactCd<=0&&!e.ranged&&!(e.boss&&e.recover>0)){hurt((e.boss?8:e.kind==='fork'?3:e.kind==='armored'?8:4)*enemyDamageBuff(e)*(1-state.damageTaken));knight.inv=.48;e.contactCd=.8}}
