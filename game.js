@@ -2,6 +2,15 @@
 const canvas=document.getElementById('c'),ctx=canvas.getContext('2d');
 const W=540,H=960,TITLE=document.getElementById('title'),UP=document.getElementById('upgrade'),GO=document.getElementById('gameover');
 let running=false,paused=false,last=0,t=0,shake=0,selectionCount=0,choiceT=23,secondWeapon=false,secondWeaponName='';
+const MAP=document.getElementById('map'),CAMP=document.getElementById('camp');
+const campaign={unlocked:1,completed:0,current:1,freeUsed:false,relic:false,repeatGold:false,levelKills:0,levelDeaths:0,brokenProps:0,shieldHp:220};
+const levels=[
+ {name:'Pole',enemy:'chłopi z widłami i milicja z włóczniami',target:'Zabij 150 wrogów',type:'field'},
+ {name:'Las',enemy:'milicja i łucznicy',target:'Ukończ poziom bez śmierci',type:'forest'},
+ {name:'Wieś',enemy:'piechota i łucznicy',target:'Zniszcz 10 przeszkód',type:'village'},
+ {name:'Podzamcze',enemy:'kusznicy i piechota w kolczugach',target:'Pokonaj kapitana z co najmniej połową zdrowia',type:'keep'},
+ {name:'Zamek Zitadelle',enemy:'rycerze piesi, chorąży i generał Marek Żelazny',target:'Pokonaj Generała Marka Żelaznego i odzyskaj Tarczę Pielgrzyma',type:'castle'}
+];
 const state={hp:120,maxHp:220,level:1,xp:0,xpNeed:18,gold:0,kills:0,time:0,damage:20,baseDamage:20,range:92,arc:1.15,cooldown:.48,blade:54,speed:145,damageTaken:.0,pickup:34,blessing:0,blessingTimer:30,halberd:false,bow:false,goldBonus:0};
 let knight={x:270,y:510,a:0,inv:0,slash:0,trail:[],moveScale:1,cool:0}, enemies=[],props=[],drops=[],slashes=[];
 const keys={};
