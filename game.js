@@ -140,6 +140,7 @@ function makeProps(){
 }
 function propRadius(p){return ({wagon:37,fence:30,stone:22,tree:25,house:40,well:32,wall:40,gate:40,stall:34,banner:18,relic:26})[p.type]||24}
 function knockback(e,push){return push*(e.kind==='armored'||e.kind==='knight'||e.kind==='captain'||e.kind==='general'?0.5:1)}
+function enemyDamageBuff(e){return enemies.some(b=>b!==e&&b.kind==='banner'&&!b.dead&&Math.hypot(e.x-b.x,e.y-b.y)<190)?1.25:1}
 function resolvePlayerProps(){
  for(const p of props){
   if(!p.solid)continue;
@@ -194,7 +195,7 @@ function update(dt){t+=dt;state.time+=dt;persistClock+=dt;if(persistClock>=5){pe
   let ml=Math.hypot(mx,my)||1;const buff=enemies.some(b=>b.kind==='banner'&&b!==e&&!b.dead&&Math.hypot(e.x-b.x,e.y-b.y)<190)?1.22:1,step=resolveEnemyProps(e,mx,my,dt)*e.speed*buff*(e.kind==='armored'?.82:1)*dt;
   e.x=clamp(e.x+(mx/ml)*step,12,MW-12);e.y=clamp(e.y+(my/ml)*step,78,MH-10);
   resolveEnemyProps(e,mx,my,dt);e.a=Math.atan2(knight.y-e.y,knight.x-e.x);
-  if(d<24&&knight.inv<=0&&e.contactCd<=0&&!e.ranged){const buff=enemies.some(b=>b.kind==='banner'&&Math.hypot(e.x-b.x,e.y-b.y)<190)?1.25:1;hurt((e.boss?8:e.kind==='fork'?3:e.kind==='armored'?8:4)*buff*(1-state.damageTaken));knight.inv=.48;e.contactCd=.8}}
+  if(d<24&&knight.inv<=0&&e.contactCd<=0&&!e.ranged){hurt((e.boss?8:e.kind==='fork'?3:e.kind==='armored'?8:4)*enemyDamageBuff(e)*(1-state.damageTaken));knight.inv=.48;e.contactCd=.8}}
  state.blessingTimer-=dt;if(state.blessing>0&&state.blessingTimer<=0){state.blessingTimer=24;for(const e of enemies){let d=Math.hypot(e.x-knight.x,e.y-knight.y);if(d<(resolveSynergies().blessedWave?260:170)){let a=Math.atan2(e.y-knight.y,e.x-knight.x),push=knockback(e,resolveSynergies().blessedWave?145:85);e.x+=Math.cos(a)*push;e.y+=Math.sin(a)*push}}}
  // collision props and player, sword prop damage handled by slash
  for(const p of props)p.hit=Math.max(0,p.hit-dt);
@@ -469,8 +470,8 @@ function updateCampaignBattle(dt){
  if(campaign.levelKills>=lvThreshold()&&!bossSpawned){bossSpawned=true;spawnType(campaign.current===5?'general':'captain')}
  for(const e of enemies){
    if(e.boss){e.telegraph+=dt;if(e.telegraph>=2.2){e.telegraph=0;const d=Math.hypot(e.x-knight.x,e.y-knight.y);if(d<(e.captain?150:190))hurt(e.general?18:12)}}
-   if(e.kind==='archer'||e.kind==='crossbow'){e.shootCd-=dt;if(e.shootCd<=0){e.shootCd=e.kind==='crossbow'?2.8+rand(0,.6):1.8+rand(0,.8);e.telegraph=e.kind==='crossbow'?1.05:.45;e.aimA=Math.atan2(knight.y-e.y,knight.x-e.x)}if(e.telegraph>0){e.telegraph-=dt;if(e.telegraph<=0){const a=e.aimA||0,speed=e.kind==='crossbow'?390:300;projectiles.push({x:e.x,y:e.y,vx:Math.cos(a)*speed,vy:Math.sin(a)*speed,life:e.kind==='crossbow'?1.8:2.2,damage:e.kind==='crossbow'?7:5,crossbow:e.kind==='crossbow'})}}}
-   if(e.kind==='spear'){e.attackCd-=dt;const d=Math.hypot(e.x-knight.x,e.y-knight.y);if(e.attackCd<=0&&d<105){e.attackCd=1.8+rand(0,.5);e.telegraph=.62;e.aimA=Math.atan2(knight.y-e.y,knight.x-e.x)}if(e.telegraph>0){e.telegraph-=dt;if(e.telegraph<=0&&d<112)hurt(4*(1-state.damageTaken))}}
+   if(e.kind==='archer'||e.kind==='crossbow'){e.shootCd-=dt;if(e.shootCd<=0){e.shootCd=e.kind==='crossbow'?2.8+rand(0,.6):1.8+rand(0,.8);e.telegraph=e.kind==='crossbow'?1.05:.45;e.aimA=Math.atan2(knight.y-e.y,knight.x-e.x)}if(e.telegraph>0){e.telegraph-=dt;if(e.telegraph<=0){const a=e.aimA||0,speed=e.kind==='crossbow'?390:300;projectiles.push({x:e.x,y:e.y,vx:Math.cos(a)*speed,vy:Math.sin(a)*speed,life:e.kind==='crossbow'?1.8:2.2,damage:(e.kind==='crossbow'?7:5)*enemyDamageBuff(e),crossbow:e.kind==='crossbow'})}}}
+   if(e.kind==='spear'){e.attackCd-=dt;const d=Math.hypot(e.x-knight.x,e.y-knight.y);if(e.attackCd<=0&&d<105){e.attackCd=1.8+rand(0,.5);e.telegraph=.62;e.aimA=Math.atan2(knight.y-e.y,knight.x-e.x)}if(e.telegraph>0){e.telegraph-=dt;if(e.telegraph<=0&&d<112)hurt(4*enemyDamageBuff(e)*(1-state.damageTaken))}}
  }
  creditDeadEnemies();
  const defeated=campaign.pendingBoss;
