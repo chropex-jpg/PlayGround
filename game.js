@@ -112,7 +112,7 @@ function creditDeadEnemies(){
   enemies=enemies.filter(e=>!e.dead);
 }
 function goldDrop(x,y){for(let i=0;i<1;i++){const base=Math.round(rand(3,7)*(1+state.goldBonus));const value=campaign.repeatGold?Math.round(base*.25):base;drops.push({x:x+rand(-8,8),y:y+rand(-8,8),kind:Math.random()<.25?'heal':'gold',life:10,take:false,value})}}
-function draw(){ctx.save();ctx.clearRect(0,0,W,H);if(shake)ctx.translate(rand(-shake,shake),rand(-shake,shake));drawGround();for(const p of props)drawProp(p);for(const dr of drops)drawDrop(dr);for(const e of enemies)drawEnemy(e);for(const s of slashes)drawSlash(s);drawKnight();drawHUD();ctx.restore()}
+function draw(){ctx.save();ctx.clearRect(0,0,W,H);if(shake)ctx.translate(rand(-shake,shake),rand(-shake,shake));drawGround();for(const p of props)drawProp(p);for(const dr of drops)drawDrop(dr);for(const e of enemies){drawBossTelegraph(e);drawEnemy(e);drawBossHealth(e)}for(const s of slashes)drawSlash(s);drawKnight();drawHUD();ctx.restore()}
 function drawGround(){
  ctx.fillStyle='#7b8060';ctx.fillRect(0,72,W,H-72);
  // pixel grass and earth texture
@@ -145,7 +145,17 @@ function drawEnemy(e){ctx.save();ctx.translate(e.x,e.y);ctx.rotate(e.a+Math.PI/2
   px(-9,-10,18,21,'#7a5b3d');px(-6,-18,12,10,'#c0a27c');px(-7,-21,14,5,'#a28d5a');px(-12,-2,6,16,'#6d704a');px(6,-2,6,16,'#6d704a');px(-10,-2,20,5,'#8a7a43');
   px(10,-15,3,30,'#60472e');px(10,-21,5,12,'#d3c58e');px(13,-18,12,3,'#d3c58e');px(19,-14,3,14,'#d3c58e');
  }
- if(e.hit>0){px(-12,-22,24,44,'#ecd8a4')}ctx.restore()}
+ if(e.hit>0){px(-12,-22,24,44,'#ecd8a4')}ctx.restore()
+}
+function drawBossHealth(e){
+ if(!e.boss)return;
+ const width=72,name=e.general?'General Marek the Iron':'Captain';ctx.fillStyle='rgba(25,20,16,.9)';ctx.fillRect(e.x-width/2,e.y-50,width,6);ctx.fillStyle=e.general?'#aa6478':'#c44c37';ctx.fillRect(e.x-width/2,e.y-50,width*clamp(e.hp/e.maxHp,0,1),6);ctx.fillStyle='#f1d8a1';ctx.font='bold 11px Georgia';ctx.textAlign='center';ctx.fillText(name,e.x,e.y-56);
+}
+function drawBossTelegraph(e){
+ if(!e.boss||e.telegraph<=1.1)return;
+ const warning=clamp((e.telegraph-1.1)/1.1,0,1),radius=e.captain?150:190;
+ ctx.save();ctx.globalAlpha=.18+warning*.22;ctx.strokeStyle='#e34b32';ctx.lineWidth=3+warning*3;ctx.beginPath();ctx.arc(e.x,e.y,radius,0,Math.PI*2);ctx.stroke();ctx.globalAlpha=1;ctx.fillStyle='#ffb08a';ctx.font='bold 12px Georgia';ctx.textAlign='center';ctx.fillText('ATTACK IN '+Math.max(0,2.2-e.telegraph).toFixed(1),e.x,e.y-radius-8);ctx.restore();
+}
 function drawProp(p){ctx.save();ctx.translate(p.x,p.y);
  if(p.type==='wagon'){px(-36,-10,72,22,'#604323');px(-32,-14,64,8,'#92703a');px(-34,-19,68,6,'#513620');px(-29,-28,58,10,'#795631');for(let w of [-27,27]){ctx.fillStyle='#3a2c20';ctx.beginPath();ctx.arc(w,10,12,0,7);ctx.fill();ctx.fillStyle='#b08a50';ctx.beginPath();ctx.arc(w,10,6,0,7);ctx.fill()}px(-38,-3,76,4,'#a27c42')}
  else if(p.type==='fence'){px(-30,-12,60,8,'#806139');px(-26,8,52,8,'#65492b');px(-23,-20,7,36,'#9b7441');px(16,-20,7,36,'#9b7441');px(-30,-5,60,6,'#5f492b')}
@@ -177,7 +187,7 @@ const U=[
 {id:'squire',icon:'♞',name:'Squire',effect:'Loot and experience pickup range +60% (max 2)',apply:s=>s.pickup*=1.60,max:2},
 {id:'purse',icon:'◈',name:'Mercenary Purse',effect:'Gold from enemies +25% (max 2)',apply:s=>s.goldBonus+=.25,max:2}
 ];const counts={};
-function openUpgrades(){paused=true;UP.classList.remove('hidden');let pool=U.filter(u=>{counts[u.id]=(counts[u.id]||0);if(u.max===1&&counts[u.id]>=1)return false;return counts[u.id]<u.max});if(selectionCount>=2&&!secondWeapon){pool=pool.filter(u=>u.weapon);if(!pool.length)pool=[U.find(u=>u.id==='halberd')]};if(selectionCount===2&&!secondWeapon)pool=pool.filter(u=>u.id==='halberd'||u.weapon);pool.sort(()=>Math.random()-.5);let choices=pool.slice(0,3);const cards=document.getElementById('cards');cards.innerHTML='';choices.forEach(u=>{let b=document.createElement('button');b.className='card '+(u.weapon?'weapon':'');b.innerHTML=`<div class="card-icon">${u.icon}</div><div><div class="card-name">${u.name}</div><div class="card-effect">${u.effect}</div><div class="card-count">POSIADANE ${counts[u.id]||0} / ${u.max}</div></div>`;b.onclick=()=>{counts[u.id]=(counts[u.id]||0)+1;u.apply(state);if(u.weapon){secondWeapon=true;if(u.id==='halberd')secondWeaponName='Halabarda'}selectionCount++;UP.classList.add('hidden');paused=false;choiceT=23+rand(0,7);last=performance.now()};cards.appendChild(b)})}
+function openUpgrades(){paused=true;UP.classList.remove('hidden');let pool=U.filter(u=>{counts[u.id]=(counts[u.id]||0);if(u.max===1&&counts[u.id]>=1)return false;return counts[u.id]<u.max});if(selectionCount>=2&&!secondWeapon){pool=pool.filter(u=>u.weapon);if(!pool.length)pool=[U.find(u=>u.id==='halberd')]};if(selectionCount===2&&!secondWeapon)pool=pool.filter(u=>u.id==='halberd'||u.weapon);pool.sort(()=>Math.random()-.5);let choices=pool.slice(0,3);const cards=document.getElementById('cards');cards.innerHTML='';choices.forEach(u=>{let b=document.createElement('button');b.className='card '+(u.weapon?'weapon':'');b.innerHTML=`<div class="card-icon">${u.icon}</div><div><div class="card-name">${u.name}</div><div class="card-effect">${u.effect}</div><div class="card-count">OWNED ${counts[u.id]||0} / ${u.max}</div></div>`;b.onclick=()=>{counts[u.id]=(counts[u.id]||0)+1;u.apply(state);if(u.weapon){secondWeapon=true;if(u.id==='halberd')secondWeaponName='Halberd'}selectionCount++;UP.classList.add('hidden');paused=false;choiceT=23+rand(0,7);last=performance.now()};cards.appendChild(b)})}
 document.getElementById('play').onclick=()=>showMap();
 document.getElementById('again').onclick=()=>repeatLevel();
 addEventListener('keydown',e=>{keys[e.code]=true;if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code))e.preventDefault()});addEventListener('keyup',e=>keys[e.code]=false);
@@ -205,6 +215,7 @@ function showCamp(){
  document.getElementById('freeReward').disabled=campaign.freeUsed;document.getElementById('freeReward').textContent=campaign.freeUsed?'Reward Chosen':'Free Reward';
 }
 document.getElementById('freeReward').onclick=()=>{if(campaign.freeUsed)return;campaign.freeUsed=true;state.hp=clamp(state.hp+30,0,state.maxHp);showCamp()};
+document.getElementById('campMap').onclick=()=>showMap();
 document.querySelectorAll('[data-camp]').forEach(b=>b.onclick=()=>{
  const c=b.dataset.camp;
  const offers={
