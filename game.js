@@ -220,7 +220,7 @@ function update(dt){dt=Math.min(.033,Math.max(0,dt));viewLeft=clamp(knight.x-W/2
  let target=null,best=9999;for(const e of enemies){let d=Math.hypot(e.x-knight.x,e.y-knight.y);if(d<state.range*1.15&&d<best){best=d;target=e}}if(target){let sx=0,sy=0;for(const e of enemies){if(Math.hypot(e.x-knight.x,e.y-knight.y)<=state.range*1.15){sx+=Math.cos(Math.atan2(e.y-knight.y,e.x-knight.x));sy+=Math.sin(Math.atan2(e.y-knight.y,e.x-knight.x))}}knight.a=Math.atan2(sy,sx)}
  if(!knight.cool){knight.cool=0}knight.cool-=dt;if(knight.cool<=0){knight.cool=swordCooldown();slash();}
   if(state.halberd&&halberdClock<=0){halberdClock=1.6;halberdAttack()}
-  if(state.bow&&bowClock<=0){bowClock=1.1;bowAttack()}
+  if(state.bow&&bowClock<=0){bowClock=(counts.bow||0)>=3?.75:1.1;bowAttack()}
   if(campaign.shields&&enemies.length){campaign.shieldHp-=dt*1.1;if(campaign.shieldHp<=0)campaign.shieldHp=220
    for(let i=0;i<3;i++){shieldClocks[i]=Math.max(0,shieldClocks[i]-dt);const a=t*1.8+i*Math.PI*2/3,r=62;const sx=knight.x+Math.cos(a)*r,sy=knight.y+Math.sin(a)*r;
     for(const e of enemies){if(Math.hypot(e.x-sx,e.y-sy)<27&&shieldClocks[i]<=0){shieldClocks[i]=resolveSynergies().shieldVortex?.28:.35;const damage=state.damage*.65;e.hp-=damage;e.hit=.12;addDamageText(e.x,e.y-18,damage);addFeedback('shine',sx,sy);feedSound(260,.025,.018,'sine');if(e.hp<=0)e.dead=true}}
@@ -295,11 +295,12 @@ function slash(){knight.slash=.16;knight.trail.unshift(knight.a);knight.trail=kn
 }
 
 function halberdAttack(){
- let hit=false;
+ let hit=false;const tier=counts.halberd||0;
  for(const e of enemies){
   const d=Math.hypot(e.x-knight.x,e.y-knight.y);
-  if(d<=190){e.hp-=state.damage*.9;e.hit=.16;if(e.hp<=0)e.dead=true;hit=true;
-   const a=Math.atan2(e.y-knight.y,e.x-knight.x),push=knockback(e,resolveSynergies().blessedWave?96:48);
+  if(d<=190){e.hp-=state.damage*(tier>=2?1.15:.9);e.hit=.16;if(e.hp<=0)e.dead=true;hit=true;
+   const base=tier>=3?110:55;
+   const a=Math.atan2(e.y-knight.y,e.x-knight.x),push=knockback(e,resolveSynergies().blessedWave?96:base);
    e.x=clamp(e.x+Math.cos(a)*push,12,MW-12);e.y=clamp(e.y+Math.sin(a)*push,78,MH-10);
   }
  }
@@ -311,10 +312,12 @@ function bowAttack(){
  for(const e of enemies){const d=Math.hypot(e.x-knight.x,e.y-knight.y);if(d<=520)targets.push({e,d})}
  targets.sort((a,b)=>a.d-b.d);
  if(!targets.length)return;
- const count=resolveSynergies().bannerVolley?2:1;
+ const tier=counts.bow||0;
+ const count=(tier>=2||resolveSynergies().bannerVolley)?2:1;
+ const damage=state.damage*(tier>=3?.35:.7);
  for(const target of targets.slice(0,count)){
-  target.e.hp-=state.damage*.7;target.e.hit=.10;if(target.e.hp<=0)target.e.dead=true;
-  addSlash(target.e.x,target.e.y,Math.atan2(target.e.y-knight.y,target.e.x-knight.x),.12);addDamageText(target.e.x,target.e.y-18,state.damage*.7);
+  target.e.hp-=damage;target.e.hit=.10;if(target.e.hp<=0)target.e.dead=true;
+  addSlash(target.e.x,target.e.y,Math.atan2(target.e.y-knight.y,target.e.x-knight.x),.12);addDamageText(target.e.x,target.e.y-18,damage);
  }
  creditDeadEnemies();
 }
@@ -429,8 +432,8 @@ const U=[
 {id:'speedatk',icon:'⌁',name:'Faster Cut',effect:'Time between cuts -12% (max 4)',apply:s=>s.cooldown*=.88,max:4},
 {id:'arc',icon:'◜',name:'Wider Arc',effect:'Sword cutting arc +25% (max 3)',apply:s=>s.arc*=1.25,max:3},
 {id:'blade',icon:'┃',name:'Longer Blade',effect:'Sword range +18% (max 3)',apply:s=>{s.range*=1.18;s.blade*=1.18},max:3},
-{id:'halberd',icon:'†',name:'Halberd',effect:'Second weapon: knocks back the horde after a hit',apply:s=>{s.halberd=true;secondWeapon=true;secondWeaponName='Halberd'},weapon:true,max:1},
-{id:'bow',icon:'➳',name:'Bow',effect:'Second weapon: fires at nearby enemies',apply:s=>{s.bow=true;secondWeapon=true;secondWeaponName='Bow'},weapon:true,max:1},
+{id:'halberd',icon:'†',name:'Halberd',effect:'Tier 1: unlock and knock enemies back 55 units (T2 +25 damage, T3 every hit knocks 110 units)',apply:s=>{s.halberd=true;secondWeapon=true;secondWeaponName='Halberd'},weapon:true,max:3},
+{id:'bow',icon:'➳',name:'Bow',effect:'Tier 1: fires every 1.1 s (T2 double shots, T3 35% damage and faster 0.75 s)',apply:s=>{s.bow=true;secondWeapon=true;secondWeaponName='Bow'},weapon:true,max:3},
 {id:'heart',icon:'♥',name:'Iron Heart',effect:'Max Health +25 and instant healing +25 (max 4)',apply:s=>{s.maxHp+=25;s.hp=clamp(s.hp+25,0,s.maxHp)},max:4},
 {id:'feet',icon:'»',name:'Swift Feet',effect:'Movement speed +10% (max 3)',apply:s=>s.speed*=1.10,max:3},
 {id:'armor',icon:'⬟',name:'Heavy Mail',effect:'Damage taken -12% (max 3)',apply:s=>s.damageTaken=Math.min(.36,s.damageTaken+.12),max:3},
