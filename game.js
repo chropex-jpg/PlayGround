@@ -18,7 +18,8 @@ const state={hp:120,maxHp:220,level:1,xp:0,xpNeed:18,gold:0,kills:0,time:0,damag
 let knight={x:270,y:510,a:0,inv:0,slash:0,trail:[],moveScale:1,cool:0}, enemies=[],props=[],drops=[],slashes=[],effects=[];
 let battleActive=false,spawnClock=0,bossSpawned=false,stageDeaths=0,screen='title',halberdClock=0,bowClock=0,horseChargeTimer=0,horseChargeCooldown=0,chargeDir={x:0,y:0},chargeHit=new Set(),shieldClocks=[0,0,0];
 const keys={};
-let joy={active:false,x:0,y:0,dx:0,dy:0,id:null};
+let joy={active:false,x:0,y:0,dx:0,dy:0,id:null,flick:false,flickArmed:true};
+let chargeRequested=false;
 const SAVE_KEY='iron-cross-stage4-v1';
 function saveGame(){
  try{
@@ -68,7 +69,13 @@ function spawnPosition(){
  }
  return{x:clamp(knight.x<MW/2?knight.x+640:knight.x-640,24,MW-24),y:clamp(knight.y<MH/2?knight.y+640:knight.y-640,90,MH-24)};
 }
-function spawnFirst(){for(let i=0;i<8;i++){const p=spawnPosition();spawnEnemy(0,p.x,p.y)}}
+function spawnFirst(){
+ for(let i=0;i<8;i++){
+  const a=rand(0,Math.PI*2),d=rand(70,125);
+  const x=clamp(knight.x+Math.cos(a)*d,24,MW-24),y=clamp(knight.y+Math.sin(a)*d,90,MH-24);
+  spawnEnemy(0,x,y);
+ }
+}
 function makeProps(){
  const themes={
   1:['wagon','fence','stone','mud'],
@@ -78,11 +85,12 @@ function makeProps(){
   5:['gate','wall','wall','banner','stone']
  };
  const theme=themes[campaign.current]||themes[1],spots=[];
- // A broad, staggered grid spreads cover across the full map while leaving
- // at least 180 world units between collision circles for clear passages.
+ // Sparse staggered cover keeps passages wide and the knight's spawn center clear.
+ // Approximate occupied area is 8–12% of the usable map area.
  for(let row=0;row<13;row++)for(let col=0;col<9;col++){
   const x=145+col*263+(row%2?12:0),y=175+row*270;
   if(Math.hypot(x-MW/2,y-MH/2)<285)continue;
+  if((row*7+col*3+campaign.current)%6===0)continue;
   const type=theme[(row*7+col*3+campaign.current)%theme.length];
   spots.push([x,y,type]);
  }
@@ -103,7 +111,7 @@ function resolvePlayerProps(){
 function resolveEnemyProps(e,dx,dy,dt){
  let scale=1;
  for(const p of props){
-  if(p.type==='mud'&&Math.hypot(e.x-p.x,e.y-p.y)<34)scale=.25;
+  if(p.type==='mud'&&Math.hypot(e.x-p.x,e.y-p.y)<34)scale=.75;
   if(!p.solid)continue;
   let px=e.x-p.x,py=e.y-p.y,pd=Math.hypot(px,py)||1,r=propRadius(p)+10;
   if(pd<r){e.x+=px/pd*(r-pd);e.y+=py/pd*(r-pd)}
@@ -115,11 +123,12 @@ function typeHp(){return rand(18,22)}
 function loop(now){if(!running)return;let dt=Math.min(.033,(now-last)/1000);last=now;if(!paused){update(dt);draw()}else draw();requestAnimationFrame(loop)}
 function update(dt){t+=dt;state.time+=dt;persistClock+=dt;if(persistClock>=5){persistClock=0;saveGame()}choiceT-=dt;knight.inv=Math.max(0,knight.inv-dt);knight.slash=Math.max(0,knight.slash-dt);halberdClock-=dt;bowClock-=dt;
  let vx=0,vy=0;if(keys.ArrowLeft||keys.KeyA)vx--;if(keys.ArrowRight||keys.KeyD)vx++;if(keys.ArrowUp||keys.KeyW)vy--;if(keys.ArrowDown||keys.KeyS)vy++;if(joy.active){vx+=joy.dx;vy+=joy.dy}let l=Math.hypot(vx,vy);if(l>1){vx/=l;vy/=l}
- if(keys.Space&&campaign.horseCharge&&horseChargeCooldown<=0&&l>.08){chargeDir={x:vx,y:vy};horseChargeTimer=.55;horseChargeCooldown=3.5;chargeHit=new Set()}
+ if((keys.Space||chargeRequested)&&campaign.horseCharge&&horseChargeCooldown<=0&&l>.08){chargeDir={x:vx,y:vy};horseChargeTimer=.55;horseChargeCooldown=3.5;chargeHit=new Set()}
+  chargeRequested=false;
  horseChargeCooldown=Math.max(0,horseChargeCooldown-dt);horseChargeTimer=Math.max(0,horseChargeTimer-dt);
  if(horseChargeTimer>0){vx=chargeDir.x;vy=chargeDir.y;l=Math.max(.08,Math.hypot(vx,vy));vx/=l;vy/=l}
  knight.moveScale=1;
- for(const p of props){if(p.type==='mud'&&Math.hypot(knight.x-p.x,knight.y-p.y)<38)knight.moveScale=.25}
+ for(const p of props){if(p.type==='mud'&&Math.hypot(knight.x-p.x,knight.y-p.y)<38)knight.moveScale=.75}
  const chargeScale=horseChargeTimer>0?2.8:1;
  knight.x=clamp(knight.x+vx*state.speed*knight.moveScale*chargeScale*dt,18,MW-18);
  knight.y=clamp(knight.y+vy*state.speed*knight.moveScale*chargeScale*dt,85,MH-28);
@@ -197,14 +206,28 @@ function creditDeadEnemies(){
    state.xp+=1;state.kills++;campaign.levelKills++;
    if(e.boss)campaign.pendingBoss={kind:e.kind,general:!!e.general,captain:!!e.captain};
    if(!e.boss){
-    const base=Math.round(rand(2,5)*(1+state.goldBonus));
-    const amount=campaign.repeatGold?Math.round(base*.25):base;
-    drops.push({x:e.x,y:e.y,kind:'gold',life:9,take:false,value:amount});
+    let value=0;
+    if(e.captain||e.kind==='captain')value=40;
+    else if(e.kind==='general'||e.kind==='elite'||e.kind==='armored'||e.kind==='knight'||e.kind==='banner')value=5;
+    else if(Math.random()<.20)value=1;
+    if(value>0){
+     const base=Math.round(value*(1+state.goldBonus));
+     const amount=campaign.repeatGold?Math.round(base*.25):base;
+     drops.push({x:e.x,y:e.y,kind:'gold',life:9,take:false,value:amount});
+    }
    }
   }
   enemies=enemies.filter(e=>!e.dead);
 }
-function goldDrop(x,y){for(let i=0;i<1;i++){const base=Math.round(rand(3,7)*(1+state.goldBonus));const value=campaign.repeatGold?Math.round(base*.25):base;drops.push({x:x+rand(-8,8),y:y+rand(-8,8),kind:Math.random()<.25?'heal':'gold',life:10,take:false,value})}}
+function goldDrop(x,y){
+ const kind=Math.random()<.25?'heal':'gold';
+ if(kind==='heal')drops.push({x:x+rand(-8,8),y:y+rand(-8,8),kind,life:10,take:false,value:0});
+ else{
+  const base=Math.round(rand(2,5)*(1+state.goldBonus));
+  const value=campaign.repeatGold?Math.round(base*.25):base;
+  drops.push({x:x+rand(-8,8),y:y+rand(-8,8),kind,life:10,take:false,value});
+ }
+}
 function draw(){ctx.save();ctx.clearRect(0,0,W,H);if(shake)ctx.translate(rand(-shake,shake),rand(-shake,shake));drawGround();ctx.save();ctx.translate(W/2-knight.x,H/2-knight.y);for(const p of props)drawProp(p);for(const dr of drops)drawDrop(dr);for(const e of enemies){drawBossTelegraph(e);drawEnemy(e);drawBossHealth(e)}for(const s of slashes)drawSlash(s);drawKnight();ctx.restore();drawHUD();ctx.restore()}
 function drawGround(){
  const lv=campaign.current||1;
@@ -310,6 +333,8 @@ document.getElementById('musicToggle').onclick=()=>{settings.music=!settings.mus
 document.getElementById('vibrationToggle').onclick=()=>{settings.vibration=!settings.vibration;syncSettings();saveGame()};
 addEventListener('keydown',e=>{keys[e.code]=true;if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code))e.preventDefault()});addEventListener('keyup',e=>keys[e.code]=false);
 canvas.addEventListener('pointerdown',e=>{if(!running||paused)return;let r=canvas.getBoundingRect?canvas.getBoundingRect():canvas.getBoundingClientRect();let x=(e.clientX-r.left)/r.width*W,y=(e.clientY-r.top)/r.height*H;if(y>H*.42){joy.active=true;joy.id=e.pointerId;joy.x=x;joy.y=y;canvas.setPointerCapture(e.pointerId)}});canvas.addEventListener('pointermove',e=>{if(joy.active&&e.pointerId===joy.id){let r=canvas.getBoundingRect?canvas.getBoundingRect():canvas.getBoundingClientRect();let x=(e.clientX-r.left)/r.width*W,y=(e.clientY-r.top)/r.height*H;let dx=x-joy.x,dy=y-joy.y,l=Math.hypot(dx,dy);let max=52;if(l>max){dx=dx/l*max;dy=dy/l*max}joy.dx=dx/max;joy.dy=dy/max}});canvas.addEventListener('pointerup',e=>{if(e.pointerId===joy.id){joy.active=false;joy.dx=0;joy.dy=0}});canvas.addEventListener('pointercancel',()=>{joy.active=false;joy.dx=0;joy.dy=0});
+const chargeButton=document.getElementById('chargeButton');
+chargeButton.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();if(running&&!paused&&campaign.horseCharge)chargeRequested=true});
 function showMap(){
  screen='map';running=false;paused=true;document.getElementById('pauseButton').classList.add('hidden');TITLE.classList.add('hidden');GO.classList.add('hidden');CAMP.classList.add('hidden');UP.classList.add('hidden');MAP.classList.remove('hidden');
  const nodes=document.getElementById('mapNodes');nodes.innerHTML='';
@@ -320,7 +345,7 @@ function showMap(){
 function showMapTarget(){document.getElementById('campaignTarget').textContent=levels[campaign.current-1].target;document.getElementById('enterLevel').textContent='ENTER '+levels[campaign.current-1].name.toUpperCase()}
 document.getElementById('enterLevel').onclick=()=>startLevel(false);
 function startLevel(repeat){
- MAP.classList.add('hidden');CAMP.classList.add('hidden');screen='battle';campaign.repeatGold=repeat;
+ MAP.classList.add('hidden');CAMP.classList.add('hidden');screen='battle';campaign.repeatGold=repeat;chargeButton.classList.toggle('charge-ready',campaign.horseCharge);
  if(repeat)campaign.levelDeaths++;
  spawnClock=0;stageDeaths=0;battleActive=true;enemies=[];drops=[];slashes=[];
  reset();battleActive=true;paused=false;makeProps();spawnFirst();
