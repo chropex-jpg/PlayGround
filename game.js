@@ -97,7 +97,7 @@ function loadGame(){
   for(const k of Object.keys(settings))if(typeof data.settings?.[k]==='boolean')settings[k]=data.settings[k];
   for(const u of U)counts[u.id]=Math.max(0,Math.min(u.max,Number(data.counts?.[u.id])||0));
   selectionCount=Math.max(0,Number(data.selectionCount)||0);secondWeapon=!!data.secondWeapon||state.halberd||state.bow;secondWeaponName=String(data.secondWeaponName|| (state.halberd?'Halberd':state.bow?'Bow':''));
-  state.hp=clamp(state.hp,0,state.maxHp);state.speed=Math.max(260,state.speed);campaign.unlocked=clamp(campaign.unlocked,1,5);campaign.completed=clamp(campaign.completed,0,5);campaign.current=clamp(campaign.current,1,5);campaign.levelKills=0;campaign.pendingBoss=null;state.gold=Math.max(0,Math.floor(state.gold));
+  state.hp=clamp(state.hp,0,state.maxHp);state.speed=Math.max(260,state.speed);campaign.unlocked=clamp(campaign.unlocked,1,5);campaign.completed=clamp(campaign.completed,0,5);campaign.current=clamp(campaign.current,1,5);campaign.levelKills=clamp(Math.floor(Number(campaign.levelKills)||0),0,10000);campaign.levelDeaths=Math.max(0,Math.floor(Number(campaign.levelDeaths)||0));campaign.brokenProps=Math.max(0,Math.floor(Number(campaign.brokenProps)||0));campaign.pendingBoss=campaign.pendingBoss&&typeof campaign.pendingBoss==='object'?campaign.pendingBoss:null;state.gold=Math.max(0,Math.floor(state.gold));
  }catch(err){console.warn('Unable to load campaign save',err)}
 }
 
