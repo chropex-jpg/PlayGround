@@ -139,6 +139,7 @@ function makeProps(){
  });
 }
 function propRadius(p){return ({wagon:37,fence:30,stone:22,tree:25,house:40,well:32,wall:40,gate:40,stall:34,banner:18,relic:26})[p.type]||24}
+function knockback(e,push){return push*(e.kind==='armored'||e.kind==='knight'||e.kind==='captain'||e.kind==='general'?0.5:1)}
 function resolvePlayerProps(){
  for(const p of props){
   if(!p.solid)continue;
@@ -170,7 +171,7 @@ function update(dt){t+=dt;state.time+=dt;persistClock+=dt;if(persistClock>=5){pe
  const chargeScale=horseChargeTimer>0?2.8:1;
  knight.x=clamp(knight.x+vx*state.speed*knight.moveScale*chargeScale*dt,18,MW-18);
  knight.y=clamp(knight.y+vy*state.speed*knight.moveScale*chargeScale*dt,85,MH-28);
- if(horseChargeTimer>0){for(const e of enemies){const d=Math.hypot(e.x-knight.x,e.y-knight.y);if(d<42&&!chargeHit.has(e)){chargeHit.add(e);const ironRam=resolveSynergies().ironRam;e.hp-=state.damage*(ironRam?3:2);e.hit=.18;if(e.hp<=0)e.dead=true;const a=Math.atan2(e.y-knight.y,e.x-knight.x),push=ironRam?150:85;e.x=clamp(e.x+Math.cos(a)*push,12,MW-12);e.y=clamp(e.y+Math.sin(a)*push,78,MH-10)}}creditDeadEnemies()}
+ if(horseChargeTimer>0){for(const e of enemies){const d=Math.hypot(e.x-knight.x,e.y-knight.y);if(d<42&&!chargeHit.has(e)){chargeHit.add(e);const ironRam=resolveSynergies().ironRam;e.hp-=state.damage*(ironRam?3:2);e.hit=.18;if(e.hp<=0)e.dead=true;const a=Math.atan2(e.y-knight.y,e.x-knight.x),push=knockback(e,ironRam?150:85);e.x=clamp(e.x+Math.cos(a)*push,12,MW-12);e.y=clamp(e.y+Math.sin(a)*push,78,MH-10)}}creditDeadEnemies()}
  const centrePull=Math.hypot(knight.x-MW/2,knight.y-MH/2);if(centrePull>900){const pull=Math.min(24,(centrePull-900)*.08)*dt;knight.x+=(MW/2-knight.x)/centrePull*pull;knight.y+=(MH/2-knight.y)/centrePull*pull;}
  resolvePlayerProps();
  if(l>.08)knight.a=Math.atan2(vy,vx); // move joystick, sword overrides aim in dense target logic
@@ -194,11 +195,14 @@ function update(dt){t+=dt;state.time+=dt;persistClock+=dt;if(persistClock>=5){pe
   e.x=clamp(e.x+(mx/ml)*step,12,MW-12);e.y=clamp(e.y+(my/ml)*step,78,MH-10);
   resolveEnemyProps(e,mx,my,dt);e.a=Math.atan2(knight.y-e.y,knight.x-e.x);
   if(d<24&&knight.inv<=0&&e.contactCd<=0&&!e.ranged){const buff=enemies.some(b=>b.kind==='banner'&&Math.hypot(e.x-b.x,e.y-b.y)<190)?1.25:1;hurt((e.boss?8:e.kind==='fork'?3:e.kind==='armored'?8:4)*buff*(1-state.damageTaken));knight.inv=.48;e.contactCd=.8}}
- state.blessingTimer-=dt;if(state.blessing>0&&state.blessingTimer<=0){state.blessingTimer=24;for(const e of enemies){let d=Math.hypot(e.x-knight.x,e.y-knight.y);if(d<(resolveSynergies().blessedWave?260:170)){let a=Math.atan2(e.y-knight.y,e.x-knight.x),push=resolveSynergies().blessedWave?145:85;e.x+=Math.cos(a)*push;e.y+=Math.sin(a)*push}}}
+ state.blessingTimer-=dt;if(state.blessing>0&&state.blessingTimer<=0){state.blessingTimer=24;for(const e of enemies){let d=Math.hypot(e.x-knight.x,e.y-knight.y);if(d<(resolveSynergies().blessedWave?260:170)){let a=Math.atan2(e.y-knight.y,e.x-knight.x),push=knockback(e,resolveSynergies().blessedWave?145:85);e.x+=Math.cos(a)*push;e.y+=Math.sin(a)*push}}}
  // collision props and player, sword prop damage handled by slash
  for(const p of props)p.hit=Math.max(0,p.hit-dt);
  resolvePlayerProps();
- for(const s of slashes)s.life-=dt;slashes=slashes.filter(s=>s.life>0);for(const dr of drops){dr.life-=dt;let d=Math.hypot(knight.x-dr.x,knight.y-dr.y);if(d<state.pickup){if(dr.kind==='heal')state.hp=clamp(state.hp+28,0,state.maxHp);else state.gold+=dr.value??Math.round((rand(2,5)|0)*(1+state.goldBonus));dr.take=true}}drops=drops.filter(d=>d.life>0&&!d.take);
+ for(const s of slashes)s.life-=dt;slashes=slashes.filter(s=>s.life>0);
+ for(const p of projectiles){p.life-=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;if(p.life>0&&knight.inv<=0&&Math.hypot(p.x-knight.x,p.y-knight.y)<18){hurt(p.damage*(1-state.damageTaken));knight.inv=.42;p.life=0}}
+ projectiles=projectiles.filter(p=>p.life>0&&p.x>0&&p.x<MW&&p.y>72&&p.y<MH);
+ for(const dr of drops){dr.life-=dt;let d=Math.hypot(knight.x-dr.x,knight.y-dr.y);if(d<state.pickup){if(dr.kind==='heal')state.hp=clamp(state.hp+28,0,state.maxHp);else state.gold+=dr.value??Math.round((rand(2,5)|0)*(1+state.goldBonus));dr.take=true}}drops=drops.filter(d=>d.life>0&&!d.take);
  // level and intentional reward loop
  if(state.xp>=state.xpNeed){state.level++;state.xp-=state.xpNeed;state.xpNeed=Math.round(state.xpNeed*1.45)}
  if(choiceT<=0){choiceT=rand(20,30);openUpgrades()}
@@ -224,7 +228,7 @@ function halberdAttack(){
  for(const e of enemies){
   const d=Math.hypot(e.x-knight.x,e.y-knight.y);
   if(d<=190){e.hp-=state.damage*.9;e.hit=.16;if(e.hp<=0)e.dead=true;hit=true;
-   const a=Math.atan2(e.y-knight.y,e.x-knight.x),push=resolveSynergies().blessedWave?96:48;
+   const a=Math.atan2(e.y-knight.y,e.x-knight.x),push=knockback(e,resolveSynergies().blessedWave?96:48);
    e.x=clamp(e.x+Math.cos(a)*push,12,MW-12);e.y=clamp(e.y+Math.sin(a)*push,78,MH-10);
   }
  }
@@ -272,7 +276,7 @@ function goldDrop(x,y){
   drops.push({x:x+rand(-8,8),y:y+rand(-8,8),kind,life:10,take:false,value});
  }
 }
-function draw(){ctx.save();ctx.clearRect(0,0,W,H);if(shake)ctx.translate(rand(-shake,shake),rand(-shake,shake));drawGround();ctx.save();ctx.translate(W/2-knight.x,H/2-knight.y);for(const p of props)drawProp(p);for(const dr of drops)drawDrop(dr);for(const e of enemies){drawBossTelegraph(e);drawEnemy(e);drawBossHealth(e)}for(const s of slashes)drawSlash(s);drawKnight();ctx.restore();drawHUD();ctx.restore()}
+function draw(){ctx.save();ctx.clearRect(0,0,W,H);if(shake)ctx.translate(rand(-shake,shake),rand(-shake,shake));drawGround();ctx.save();ctx.translate(W/2-knight.x,H/2-knight.y);for(const p of props)drawProp(p);for(const dr of drops)drawDrop(dr);for(const e of enemies){drawBossTelegraph(e);drawEnemy(e);drawBossHealth(e)}for(const p of projectiles){ctx.save();ctx.translate(p.x,p.y);ctx.fillStyle=p.crossbow?'#e44b35':'#d8bf72';ctx.rotate(Math.atan2(p.vy,p.vx));ctx.fillRect(-7,-2,14,4);ctx.restore()}for(const s of slashes)drawSlash(s);drawKnight();ctx.restore();drawHUD();ctx.restore()}
 function drawGround(){
  const lv=campaign.current||1;
  const palettes=[null,['#7b8060','#687453','#aaa078','#958963'],['#596c47','#41583a','#6f6a50','#5f6045'],['#9a9a72','#7b805c','#9a8f69','#b8a778'],['#7f7b69','#666653','#8d8770','#5f5d50'],['#777466','#56594d','#696a62','#4b4d45']];
@@ -311,7 +315,9 @@ function drawEnemy(e){ctx.save();ctx.translate(e.x,e.y);ctx.rotate(e.a+Math.PI/2
   else if(k==='knight'||k==='captain'||k==='general'){px(-15,-14,30,12,'#adb4ac');px(-5,-33,10,13,'#64716c');px(-7,-31,14,5,'#c5cdbf');px(-20,-8,7,18,'#5f685f');px(13,-8,7,18,'#5f685f')}
  }
  if(e.boss){const c=e.general?'#718289':e.captain?'#8a3a31':'#bda55e';px(-20,-17,40,34,c);px(-16,-24,32,13,'#ccd1c1');px(-8,-31,16,11,'#5d6c68');px(-6,-29,12,4,'#e8d99d');px(-25,-10,9,26,'#8d9a91');px(16,-10,9,26,'#8d9a91')}
- if(e.hit>0){px(-13,-24,26,48,'#f1dfb0')}ctx.restore()
+ if(e.hit>0){px(-13,-24,26,48,'#f1dfb0')}
+ if(e.telegraph>0&&(e.kind==='spear'||e.kind==='archer'||e.kind==='crossbow')){const duration=e.kind==='crossbow'?1.05:e.kind==='spear'?0.62:.45,remaining=clamp(e.telegraph/duration,0,1);ctx.save();ctx.rotate(-e.a-Math.PI/2);ctx.strokeStyle=e.kind==='crossbow'?'#e44b35':'#f2bd67';ctx.lineWidth=3;ctx.setLineDash([6,5]);ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(Math.cos(e.aimA||0)*remaining*(e.kind==='spear'?90:260),Math.sin(e.aimA||0)*remaining*(e.kind==='spear'?90:260));ctx.stroke();ctx.restore()}
+ ctx.restore()
 }
 function drawBossHealth(e){
  if(!e.boss)return;
@@ -463,7 +469,8 @@ function updateCampaignBattle(dt){
  if(campaign.levelKills>=lvThreshold()&&!bossSpawned){bossSpawned=true;spawnType(campaign.current===5?'general':'captain')}
  for(const e of enemies){
    if(e.boss){e.telegraph+=dt;if(e.telegraph>=2.2){e.telegraph=0;const d=Math.hypot(e.x-knight.x,e.y-knight.y);if(d<(e.captain?150:190))hurt(e.general?18:12)}}
-   if(e.ranged){e.shootCd-=dt;if(e.shootCd<=0){e.shootCd=2.2+rand(0,.8);const d=Math.hypot(e.x-knight.x,e.y-knight.y);if(d<300)hurt(e.kind==='crossbow'?7:5)}}
+   if(e.kind==='archer'||e.kind==='crossbow'){e.shootCd-=dt;if(e.shootCd<=0){e.shootCd=e.kind==='crossbow'?2.8+rand(0,.6):1.8+rand(0,.8);e.telegraph=e.kind==='crossbow'?1.05:.45;e.aimA=Math.atan2(knight.y-e.y,knight.x-e.x)}if(e.telegraph>0){e.telegraph-=dt;if(e.telegraph<=0){const a=e.aimA||0,speed=e.kind==='crossbow'?390:300;projectiles.push({x:e.x,y:e.y,vx:Math.cos(a)*speed,vy:Math.sin(a)*speed,life:e.kind==='crossbow'?1.8:2.2,damage:e.kind==='crossbow'?7:5,crossbow:e.kind==='crossbow'})}}}
+   if(e.kind==='spear'){e.attackCd-=dt;const d=Math.hypot(e.x-knight.x,e.y-knight.y);if(e.attackCd<=0&&d<105){e.attackCd=1.8+rand(0,.5);e.telegraph=.62;e.aimA=Math.atan2(knight.y-e.y,knight.x-e.x)}if(e.telegraph>0){e.telegraph-=dt;if(e.telegraph<=0&&d<112)hurt(4*(1-state.damageTaken))}}
  }
  creditDeadEnemies();
  const defeated=campaign.pendingBoss;
