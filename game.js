@@ -15,7 +15,7 @@ const levels=[
  {name:'Zitadelle Castle',enemy:'Armored knights, banner bearers and General Marek the Iron',target:'Defeat General Marek the Iron and recover the Pilgrim Shield',type:'castle',quota:380}
 ];
 const state={hp:120,maxHp:220,level:1,xp:0,xpNeed:18,gold:0,kills:0,time:0,damage:25,baseDamage:25,range:150,arc:Math.PI/3,cooldown:.8,blade:54,speed:260,damageTaken:.0,pickup:34,blessing:0,blessingTimer:24,sword:true,halberd:false,bow:false,goldBonus:0};
-let knight={x:270,y:510,a:0,inv:0,slash:0,trail:[],moveScale:1,cool:0}, enemies=[],props=[],drops=[],slashes=[],effects=[];
+let knight={x:270,y:510,a:0,inv:0,slash:0,trail:[],moveScale:1,cool:0}, enemies=[],props=[],drops=[],slashes=[],effects=[],projectiles=[];
 let battleActive=false,spawnClock=0,bossSpawned=false,stageDeaths=0,screen='title',halberdClock=0,bowClock=0,horseChargeTimer=0,horseChargeCooldown=0,chargeDir={x:0,y:0},chargeHit=new Set(),shieldClocks=[0,0,0];
 const keys={};
 let joy={active:false,x:0,y:0,dx:0,dy:0,id:null,flick:false,flickArmed:true};
@@ -85,7 +85,7 @@ function reset(){
  campaign.pendingBoss=null;
  bossSpawned=false;
  knight={x:MW/2,y:MH/2,a:0,inv:0,slash:0,trail:[],moveScale:1,cool:0};
- enemies=[];props=[];drops=[];slashes=[];
+ enemies=[];props=[];drops=[];slashes=[];projectiles=[];
  choiceT=23;state.time=0;shake=0;joy.active=false;joy.dx=0;joy.dy=0;
  makeProps();
  running=true;paused=false;document.getElementById('pauseButton').classList.remove('hidden');
@@ -185,13 +185,15 @@ function update(dt){t+=dt;state.time+=dt;persistClock+=dt;if(persistClock>=5){pe
   }
  // enemy separation and movement with solid obstacle avoidance
 
- for(const e of enemies){e.hit=Math.max(0,e.hit-dt);let dx=knight.x-e.x,dy=knight.y-e.y,d=Math.hypot(dx,dy)||1;let mx=dx/d,my=dy/d;
+ for(const e of enemies){e.hit=Math.max(0,e.hit-dt);e.contactCd=Math.max(0,(e.contactCd||0)-dt);let dx=knight.x-e.x,dy=knight.y-e.y,d=Math.hypot(dx,dy)||1;let mx=dx/d,my=dy/d;
+   if(e.kind==='spear'||e.kind==='archer'||e.kind==='crossbow'){const preferred=e.kind==='spear'?76:e.kind==='archer'?250:300,dead=e.kind==='spear'?34:180;if(d<dead){mx=-mx;my=-my}else if(d<preferred-22){mx=-mx*.7;my=-my*.7}else if(d<preferred+22){mx=0;my=0}}
+   if(e.recover>0){e.recover=Math.max(0,e.recover-dt);mx*=.15;my*=.15}
   for(const p of props){let px=e.x-p.x,py=e.y-p.y,pd=Math.hypot(px,py)||1;if(p.solid&&pd<p.w*.85){mx+=px/pd*2.4;my+=py/pd*2.4}}
   for(const o of enemies){if(o===e)continue;let ox=e.x-o.x,oy=e.y-o.y,od=Math.hypot(ox,oy);if(od<12&&od>0){mx+=ox/od*1.8;my+=oy/od*1.8}}
-  let ml=Math.hypot(mx,my)||1,step=resolveEnemyProps(e,mx,my,dt)*e.speed*dt;
+  let ml=Math.hypot(mx,my)||1;const buff=enemies.some(b=>b.kind==='banner'&&b!==e&&!b.dead&&Math.hypot(e.x-b.x,e.y-b.y)<190)?1.22:1,step=resolveEnemyProps(e,mx,my,dt)*e.speed*buff*(e.kind==='armored'?.82:1)*dt;
   e.x=clamp(e.x+(mx/ml)*step,12,MW-12);e.y=clamp(e.y+(my/ml)*step,78,MH-10);
   resolveEnemyProps(e,mx,my,dt);e.a=Math.atan2(knight.y-e.y,knight.x-e.x);
-  if(d<22&&knight.inv<=0){hurt(5*(1-state.damageTaken));knight.inv=.62}}
+  if(d<24&&knight.inv<=0&&e.contactCd<=0&&!e.ranged){const buff=enemies.some(b=>b.kind==='banner'&&Math.hypot(e.x-b.x,e.y-b.y)<190)?1.25:1;hurt((e.boss?8:e.kind==='fork'?3:e.kind==='armored'?8:4)*buff*(1-state.damageTaken));knight.inv=.48;e.contactCd=.8}}
  state.blessingTimer-=dt;if(state.blessing>0&&state.blessingTimer<=0){state.blessingTimer=24;for(const e of enemies){let d=Math.hypot(e.x-knight.x,e.y-knight.y);if(d<(resolveSynergies().blessedWave?260:170)){let a=Math.atan2(e.y-knight.y,e.x-knight.x),push=resolveSynergies().blessedWave?145:85;e.x+=Math.cos(a)*push;e.y+=Math.sin(a)*push}}}
  // collision props and player, sword prop damage handled by slash
  for(const p of props)p.hit=Math.max(0,p.hit-dt);
