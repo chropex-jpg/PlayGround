@@ -1,7 +1,7 @@
 <!doctype html>
-<html lang="pl">
+<html lang="en">
 <head>
-<meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"/><title>Krzyż Żelazny</title>
+<meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"/><title>Order of the Iron Cross</title>
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#191713;color:#f3dfb3;font-family:Georgia,"Times New Roman",serif;touch-action:none}button{font:inherit}#app{position:relative;width:100%;height:100%;display:flex;justify-content:center;align-items:center;background:#17150f}canvas{display:block;width:min(100vw,calc(100vh*.5625));height:min(100vh,calc(100vw*1.7778));image-rendering:pixelated;background:#a8996c;box-shadow:0 0 50px #090805}.portrait-only{display:none}
 #ui{position:absolute;left:50%;top:50%;width:min(100vw,calc(100vh*.5625));height:min(100vh,calc(100vw*1.7778));transform:translate(-50%,-50%);pointer-events:none}.screen{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;pointer-events:auto}.hidden{display:none!important}
@@ -14,11 +14,11 @@
 <body>
 <div id="app"><canvas id="c" width="540" height="960"></canvas>
 <div id="ui">
-<section id="title" class="screen title"><div class="crest"></div><h1>KRZYŻ<br><span>ŻELAZNY</span></h1><p class="subtitle">Stój samotnie. Strażuj. Przeżyj pierwsze starcie na polach Gródca.</p><button class="play" id="play">ROZPOCZNIJ</button><div class="title-footer">ZAKON ŻELAZNEGO KRZYŻA</div></section>
-<section id="map" class="screen hidden"><div class="map-head"><small>KAMPANIA</small><h2>Droga do Zitadelle</h2></div><div id="mapNodes" class="map-route"></div><div id="campaignTarget" class="campaign-target"></div><button id="enterLevel" class="map-action">WEJDŹ NA POLE</button></section>
-<section id="camp" class="screen hidden"><div class="camp-head"><small>OBÓZ</small><h2>Tabor zakonny</h2></div><div class="camp-gold" id="campGold"></div><div class="camp-grid"><div class="camp-item"><strong>kowal</strong><button data-camp="forge">Wzmocnij broń · 12◈</button></div><div class="camp-item"><strong>medyk</strong><button data-camp="heal">Wylecz · 10◈</button></div><div class="camp-item"><strong>kaplica</strong><button data-camp="blessing">Błogosławieństwo · 14◈</button></div><div class="camp-item"><strong>Kupiec</strong><button data-camp="supply">Zaopatrzenie · 8◈</button></div></div><button id="freeReward" class="camp-free">1 DARMOWA NAGRODA</button><div id="campTarget" class="campaign-target"></div><button id="nextBattle" class="camp-next">NASTĘPNA BITWA</button></section>
-<section id="upgrade" class="screen hidden"><div class="upgrade-head"><small>POBŁOGOSŁAWIONE CZASU</small><h2>Wybierz dar</h2></div><div id="cards" class="cards"></div></section>
-<section id="gameover" class="screen hidden"><div class="gameover-box"><small>ZŁOŻONO BROŃ</small><h2>Bitwa skończona</h2><p id="summary"></p><button id="again">WALCZ PONOWNIE</button></div></section>
+<section id="title" class="screen title"><div class="crest"></div><h1>ORDER OF THE<br><span>IRON CROSS</span></h1><p class="subtitle">Stand alone. Keep watch. Survive the first battle in the Field.</p><button class="play" id="play">START</button><div class="title-footer">ORDER OF THE IRON CROSS</div></section>
+<section id="map" class="screen hidden"><div class="map-head"><small>CAMPAIGN</small><h2>Road to Zitadelle</h2></div><div id="mapNodes" class="map-route"></div><div id="campaignTarget" class="campaign-target"></div><button id="enterLevel" class="map-action">ENTER FIELD</button></section>
+<section id="camp" class="screen hidden"><div class="camp-head"><small>CAMP</small><h2>Order Camp</h2></div><button id="campMap" class="camp-free">Campaign Map</button><div class="camp-gold" id="campGold"></div><div class="camp-grid"><div class="camp-item"><strong>Blacksmith</strong><button data-camp="forge">Forge Weapon · 12 gold</button></div><div class="camp-item"><strong>Medic</strong><button data-camp="heal">Restore Health · 10 gold</button></div><div class="camp-item"><strong>Chapel</strong><button data-camp="blessing">Blessing · 14 gold</button></div><div class="camp-item"><strong>Merchant</strong><button data-camp="supply">Supply · 8 gold</button></div></div><button id="freeReward" class="camp-free">Free Reward</button><div id="campTarget" class="campaign-target"></div><button id="nextBattle" class="camp-next">Next Battle</button><div id="campMessage" class="campaign-target"></div></section>
+<section id="upgrade" class="screen hidden"><div class="upgrade-head"><small>BLESSED CHOICE</small><h2>Choose a Gift</h2></div><div id="cards" class="cards"></div></section>
+<section id="gameover" class="screen hidden"><div class="gameover-box"><small>WEAPONS SHEATHED</small><h2>Battle Finished</h2><p id="summary"></p><button id="again">Fight Again</button></div></section>
 </div></div>
 <script src="game.js"></script>
 </body>
