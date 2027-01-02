@@ -1,62 +1,168 @@
 "use strict";
 const canvas=document.getElementById('c'),ctx=canvas.getContext('2d');
 const W=540,H=960,TITLE=document.getElementById('title'),UP=document.getElementById('upgrade'),GO=document.getElementById('gameover');
-let running=false,paused=false,last=0,t=0,shake=0,selectionCount=0,choiceT=23,secondWeapon=false;
-const state={hp:100,maxHp:100,level:1,xp:0,xpNeed:18,gold:0,kills:0,time:0,damage:20,range:92,arc:1.15,cooldown:.48,blade:54,speed:145,armor:0,heal:0};
-let knight={x:270,y:510,a:0,inv:0,slash:0,trail:[]}, enemies=[],props=[],drops=[],slashes=[];
+let running=false,paused=false,last=0,t=0,shake=0,selectionCount=0,choiceT=23,secondWeapon=false,secondWeaponName='';
+const state={hp:100,maxHp:100,level:1,xp:0,xpNeed:18,gold:0,kills:0,time:0,damage:20,baseDamage:20,range:92,arc:1.15,cooldown:.48,blade:54,speed:145,damageTaken:.0,pickup:34,blessing:0,blessingTimer:30,halberd:false,bow:false,goldBonus:0};
+let knight={x:270,y:510,a:0,inv:0,slash:0,trail:[],moveScale:1,cool:0}, enemies=[],props=[],drops=[],slashes=[];
 const keys={};
 let joy={active:false,x:0,y:0,dx:0,dy:0,id:null};
 const rand=(a,b)=>a+Math.random()*(b-a),clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
-function reset(){state.hp=100;state.maxHp=100;state.level=1;state.xp=0;state.xpNeed=18;state.gold=0;state.kills=0;state.time=0;state.damage=20;state.range=92;state.arc=1.15;state.cooldown=.48;state.blade=54;state.speed=145;state.armor=0;state.heal=0;knight={x:270,y:510,a:0,inv:0,slash:0,trail:[]};enemies=[];props=[];drops=[];slashes=[];selectionCount=0;choiceT=23;secondWeapon=false;for(let i=0;i<34;i++)spawnEnemy(28);spawnFirst();makeProps();running=true;paused=false;TITLE.classList.add('hidden');GO.classList.add('hidden');UP.classList.add('hidden');last=performance.now();requestAnimationFrame(loop)}
+function reset(){
+ for(const k in counts)delete counts[k];
+ Object.assign(state,{hp:100,maxHp:100,level:1,xp:0,xpNeed:18,gold:0,kills:0,time:0,damage:20,baseDamage:20,range:92,arc:1.15,cooldown:.48,blade:54,speed:145,damageTaken:0,pickup:34,blessing:0,blessingTimer:30,halberd:false,bow:false,goldBonus:0,heal:0});
+ knight={x:270,y:510,a:0,inv:0,slash:0,trail:[],moveScale:1,cool:0};
+ enemies=[];props=[];drops=[];slashes=[];
+ selectionCount=0;choiceT=23;secondWeapon=false;secondWeaponName='';t=0;shake=0;joy.active=false;joy.dx=0;joy.dy=0;
+ makeProps();spawnFirst();
+ running=true;paused=false;
+ TITLE.classList.add('hidden');GO.classList.add('hidden');UP.classList.add('hidden');
+ last=performance.now();requestAnimationFrame(loop)
+}
 function spawnFirst(){for(let i=0;i<8;i++){const a=rand(0,Math.PI*2),d=rand(70,125);spawnEnemy(0,270+Math.cos(a)*d,510+Math.sin(a)*d)}}
-function makeProps(){const spots=[[70,270],[430,310],[130,690],[390,735],[270,280],[480,540],[70,500],[245,820],[420,170],[130,890],[310,630],[55,760]];props=[];spots.forEach((p,i)=>props.push({x:p[0],y:p[1],type:i%4,hp:i%4===0?35:50,w:i%4===0?58:48,hit:0}))}
+function makeProps(){
+ const spots=[[70,270,'wagon'],[430,310,'fence'],[130,690,'stone'],[390,735,'mud'],[270,280,'fence'],[480,540,'stone'],[70,500,'mud'],[245,820,'wagon'],[420,170,'mud'],[130,890,'fence'],[310,630,'stone'],[55,760,'wagon']];
+ props=[];spots.forEach(p=>{let [x,y,type]=p,solid=type==='wagon'||type==='fence'||type==='stone';props.push({x,y,type,solid,hp:solid?35:999,w:type==='wagon'?72:type==='fence'?58:type==='stone'?42:64,hit:0})})
+}
+function propRadius(p){return p.type==='wagon'?36:p.type==='fence'?30:24}
+function resolvePlayerProps(){
+ for(const p of props){
+  if(!p.solid)continue;
+  let dx=knight.x-p.x,dy=knight.y-p.y,d=Math.hypot(dx,dy)||1,r=propRadius(p)+12;
+  if(d<r){knight.x+=dx/d*(r-d);knight.y+=dy/d*(r-d)}
+ }
+}
+function resolveEnemyProps(e,dx,dy,dt){
+ let scale=1;
+ for(const p of props){
+  if(p.type==='mud'&&Math.hypot(e.x-p.x,e.y-p.y)<34)scale=.58;
+  if(!p.solid)continue;
+  let px=e.x-p.x,py=e.y-p.y,pd=Math.hypot(px,py)||1,r=propRadius(p)+10;
+  if(pd<r){e.x+=px/pd*(r-pd);e.y+=py/pd*(r-pd)}
+ }
+ return scale;
+}
 function spawnEnemy(delay,x,y){enemies.push({x:x??rand(20,520),y:y??(Math.random()<.5?-rand(10,120):rand(970,1080)),type:Math.random()<.42?'spear':'fork',hp:typeHp(),maxHp:30,speed:rand(34,48),a:0,hit:0,seed:rand(0,6),gold:1})}
 function typeHp(){return rand(23,31)}
 function loop(now){if(!running)return;let dt=Math.min(.033,(now-last)/1000);last=now;if(!paused){update(dt);draw()}else draw();requestAnimationFrame(loop)}
 function update(dt){t+=dt;state.time+=dt;choiceT-=dt;knight.inv=Math.max(0,knight.inv-dt);knight.slash=Math.max(0,knight.slash-dt); 
- let vx=0,vy=0;if(keys.ArrowLeft||keys.KeyA)vx--;if(keys.ArrowRight||keys.KeyD)vx++;if(keys.ArrowUp||keys.KeyW)vy--;if(keys.ArrowDown||keys.KeyS)vy++;if(joy.active){vx+=joy.dx;vy+=joy.dy}let l=Math.hypot(vx,vy);if(l>1){vx/=l;vy/=l}knight.x=clamp(knight.x+vx*state.speed*dt,18,W-18);knight.y=clamp(knight.y+vy*state.speed*dt,85,H-28);
+ let vx=0,vy=0;if(keys.ArrowLeft||keys.KeyA)vx--;if(keys.ArrowRight||keys.KeyD)vx++;if(keys.ArrowUp||keys.KeyW)vy--;if(keys.ArrowDown||keys.KeyS)vy++;if(joy.active){vx+=joy.dx;vy+=joy.dy}let l=Math.hypot(vx,vy);if(l>1){vx/=l;vy/=l}
+ knight.moveScale=1;
+ for(const p of props){if(p.type==='mud'&&Math.hypot(knight.x-p.x,knight.y-p.y)<38)knight.moveScale=.58}
+ knight.x=clamp(knight.x+vx*state.speed*knight.moveScale*dt,18,W-18);
+ knight.y=clamp(knight.y+vy*state.speed*knight.moveScale*dt,85,H-28);
+ resolvePlayerProps();
  if(l>.08)knight.a=Math.atan2(vy,vx); // move joystick, sword overrides aim in dense target logic
  let target=null,best=9999;for(const e of enemies){let d=Math.hypot(e.x-knight.x,e.y-knight.y);if(d<state.range*1.15&&d<best){best=d;target=e}}if(target){knight.a=Math.atan2(target.y-knight.y,target.x-knight.x)}
  if(!knight.cool){knight.cool=0}knight.cool-=dt;if(knight.cool<=0){knight.cool=state.cooldown;slash();}
- // enemy separation and movement
- for(const e of enemies){e.hit=Math.max(0,e.hit-dt);let dx=knight.x-e.x,dy=knight.y-e.y,d=Math.hypot(dx,dy)||1;let mx=dx/d,my=dy/d;for(const p of props){let px=e.x-p.x,py=e.y-p.y,pd=Math.hypot(px,py);if(pd<p.w*.65){mx+=px/(pd||1)*1.8;my+=py/(pd||1)*1.8}}for(const o of enemies){if(o===e)continue;let ox=e.x-o.x,oy=e.y-o.y,od=Math.hypot(ox,oy);if(od<11&&od>0){mx+=ox/od*1.6;my+=oy/od*1.6}}let ml=Math.hypot(mx,my)||1;e.x=clamp(e.x+(mx/ml)*e.speed*dt,12,W-12);e.y=clamp(e.y+(my/ml)*e.speed*dt,78,H-10);e.a=Math.atan2(knight.y-e.y,knight.x-e.x);if(d<22&&knight.inv<=0){hurt(9-Math.min(5,state.armor));knight.inv=.62}}
+ // enemy separation and movement with solid obstacle avoidance
+
+ for(const e of enemies){e.hit=Math.max(0,e.hit-dt);let dx=knight.x-e.x,dy=knight.y-e.y,d=Math.hypot(dx,dy)||1;let mx=dx/d,my=dy/d;
+  for(const p of props){let px=e.x-p.x,py=e.y-p.y,pd=Math.hypot(px,py)||1;if(p.solid&&pd<p.w*.85){mx+=px/pd*2.4;my+=py/pd*2.4}}
+  for(const o of enemies){if(o===e)continue;let ox=e.x-o.x,oy=e.y-o.y,od=Math.hypot(ox,oy);if(od<12&&od>0){mx+=ox/od*1.8;my+=oy/od*1.8}}
+  let ml=Math.hypot(mx,my)||1,step=resolveEnemyProps(e,mx,my,dt)*e.speed*dt;
+  e.x=clamp(e.x+(mx/ml)*step,12,W-12);e.y=clamp(e.y+(my/ml)*step,78,H-10);
+  resolveEnemyProps(e,mx,my,dt);e.a=Math.atan2(knight.y-e.y,knight.x-e.x);
+  if(d<22&&knight.inv<=0){hurt(9*(1-state.damageTaken));knight.inv=.62}}
+ state.blessingTimer-=dt;if(state.blessing>0&&state.blessingTimer<=0){state.blessingTimer=30;for(const e of enemies){let d=Math.hypot(e.x-knight.x,e.y-knight.y);if(d<170){let a=Math.atan2(e.y-knight.y,e.x-knight.x);e.x+=Math.cos(a)*85;e.y+=Math.sin(a)*85}}}
  // collision props and player, sword prop damage handled by slash
- for(const p of props){p.hit=Math.max(0,p.hit-dt);let d=Math.hypot(knight.x-p.x,knight.y-p.y);if(d<p.w*.65){let a=Math.atan2(knight.y-p.y,knight.x-p.x);knight.x+=Math.cos(a)*35*dt;knight.y+=Math.sin(a)*35*dt}}
- for(const s of slashes)s.life-=dt;slashes=slashes.filter(s=>s.life>0);for(const dr of drops){dr.life-=dt;let d=Math.hypot(knight.x-dr.x,knight.y-dr.y);if(d<34){if(dr.kind==='heal')state.hp=clamp(state.hp+16,0,state.maxHp);else state.gold+=rand(2,5)|0;dr.take=true}}drops=drops.filter(d=>d.life>0&&!d.take);
+ for(const p of props)p.hit=Math.max(0,p.hit-dt);
+ resolvePlayerProps();
+ for(const s of slashes)s.life-=dt;slashes=slashes.filter(s=>s.life>0);for(const dr of drops){dr.life-=dt;let d=Math.hypot(knight.x-dr.x,knight.y-dr.y);if(d<state.pickup){if(dr.kind==='heal')state.hp=clamp(state.hp+16,0,state.maxHp);else state.gold+=Math.round((rand(2,5)|0)*(1+state.goldBonus));dr.take=true}}drops=drops.filter(d=>d.life>0&&!d.take);
  // level and intentional reward loop
  if(state.xp>=state.xpNeed){state.level++;state.xp-=state.xpNeed;state.xpNeed=Math.round(state.xpNeed*1.45)}
  if(choiceT<=0){choiceT=rand(20,30);openUpgrades()}
- let targetCount=40+Math.min(40,state.time/3.4);while(enemies.length<targetCount)spawnEnemy(0);if(t>155||state.time>180){running=false;GO.classList.remove('hidden');document.getElementById('summary').innerHTML=`Walka trwała ${Math.floor(state.time/60)}:${String(Math.floor(state.time%60)).padStart(2,'0')}<br>${state.kills} pokonanych · ${state.gold} złota<br>Poziom ${state.level}`}
- if(state.hp<=0){running=false;GO.classList.remove('hidden');document.getElementById('summary').innerHTML=`Walka trwała ${Math.floor(state.time/60)}:${String(Math.floor(state.time%60)).padStart(2,'0')}<br>${state.kills} pokonanych · ${state.gold} złota`}
+ let targetCount=40+Math.min(40,state.time/3.4);while(enemies.length<targetCount)spawnEnemy(0);if(t>155||state.time>180){running=false;paused=true;showSummary('Czas bitwy')}
+ if(state.hp<=0){running=false;paused=true;showSummary('Rycerz poległ')}
+
  shake*=.86}
+function showSummary(reason){
+ GO.classList.remove('hidden');
+ let minutes=Math.floor(state.time/60),seconds=Math.floor(state.time%60);
+ let upgrades=[];for(const u of U){let n=counts[u.id]||0;if(n)upgrades.push(`${u.name} ${n}/${u.max}`)}
+ document.getElementById('summary').innerHTML=`${reason}<br>Czas: ${minutes}:${String(seconds).padStart(2,'0')}<br>Zabójstwa: ${state.kills}<br>Złoto: ${state.gold}<br>Poziom rycerza: ${state.level}<br>Bronie: miecz${secondWeaponName?' + '+secondWeaponName:''}<br>Ulepszenia: ${upgrades.length?upgrades.join(', '):'brak'}`
+}
 function hurt(n){state.hp-=n;shake=7;if(state.heal>0&&Math.random()<.05)state.hp=clamp(state.hp+state.heal,0,state.maxHp)}
-function slash(){knight.slash=.16;knight.trail.unshift(knight.a);knight.trail=knight.trail.slice(0,5);let hitCount=0;for(const e of enemies){let d=Math.hypot(e.x-knight.x,e.y-knight.y),b=Math.atan2(e.y-knight.y,e.x-knight.x);let diff=Math.atan2(Math.sin(b-knight.a),Math.cos(b-knight.a));if(d<=state.range+state.blade*.25&&Math.abs(diff)<=state.arc){e.hp-=state.damage*(.75+Math.random()*0.5);hitCount++;e.hit=.12;if(e.hp<=0)e.dead=true}}for(const p of props){if(p.hit>0)continue;let d=Math.hypot(p.x-knight.x,p.y-knight.y),b=Math.atan2(p.y-knight.y,p.x-knight.x);let diff=Math.atan2(Math.sin(b-knight.a),Math.cos(b-knight.a));if(d<=state.range&&Math.abs(diff)<=state.arc){p.hp-=state.damage*.75;p.hit=.18;if(p.hp<=0){p.dead=true;goldDrop(p.x,p.y)}}}enemies=enemies.filter(e=>{if(!e.dead)return true;state.xp+=1;state.kills++;if(Math.random()<.20)drops.push({x:e.x,y:e.y,kind:'gold',life:9,take:false});return false});props=props.filter(p=>!p.dead);slashes.push({x:knight.x,y:knight.y,a:knight.a,life:.18});if(hitCount>2)shake=2}
+function slash(){knight.slash=.16;knight.trail.unshift(knight.a);knight.trail=knight.trail.slice(0,5);let hitCount=0;for(const e of enemies){let d=Math.hypot(e.x-knight.x,e.y-knight.y),b=Math.atan2(e.y-knight.y,e.x-knight.x);let diff=Math.atan2(Math.sin(b-knight.a),Math.cos(b-knight.a));if(d<=state.range+state.blade*.25&&Math.abs(diff)<=state.arc){e.hp-=state.damage*(.75+Math.random()*0.5);hitCount++;e.hit=.12;if(e.hp<=0)e.dead=true}}for(const p of props){if(p.hit>0)continue;let d=Math.hypot(p.x-knight.x,p.y-knight.y),b=Math.atan2(p.y-knight.y,p.x-knight.x);let diff=Math.atan2(Math.sin(b-knight.a),Math.cos(b-knight.a));if(d<=state.range&&Math.abs(diff)<=state.arc){p.hp-=state.damage*.75;p.hit=.18;if(p.hp<=0){p.dead=true;goldDrop(p.x,p.y)}}}
+ creditDeadEnemies();
+ props=props.filter(p=>!p.dead);if(state.halberd){for(const e of enemies){let d=Math.hypot(e.x-knight.x,e.y-knight.y);if(d<state.range+30){let a=Math.atan2(e.y-knight.y,e.x-knight.x);e.x+=Math.cos(a)*18;e.y+=Math.sin(a)*18}}}if(state.bow){let target=null,best=999;for(const e of enemies){let d=Math.hypot(e.x-knight.x,e.y-knight.y);if(d<260&&d<best){best=d;target=e}}if(target){target.hp-=10;if(target.hp<=0)target.dead=true}}slashes.push({x:knight.x,y:knight.y,a:knight.a,life:.18});if(hitCount>2)shake=2;
+ // sword and bow kills share the same XP, kills, gold and removal flow
+ creditDeadEnemies();
+}
+
+function creditDeadEnemies(){
+  enemies=enemies.filter(e=>{
+   if(!e.dead)return true;
+   state.xp+=1;state.kills++;
+   if(Math.random()<.20)drops.push({x:e.x,y:e.y,kind:'gold',life:9,take:false});
+   return false;
+  });
+}
 function goldDrop(x,y){for(let i=0;i<1;i++)drops.push({x:x+rand(-8,8),y:y+rand(-8,8),kind:Math.random()<.25?'heal':'gold',life:10,take:false})}
 function draw(){ctx.save();ctx.clearRect(0,0,W,H);if(shake)ctx.translate(rand(-shake,shake),rand(-shake,shake));drawGround();for(const p of props)drawProp(p);for(const dr of drops)drawDrop(dr);for(const e of enemies)drawEnemy(e);for(const s of slashes)drawSlash(s);drawKnight();drawHUD();ctx.restore()}
-function drawGround(){ctx.fillStyle='#aaa174';ctx.fillRect(0,0,W,H);ctx.fillStyle='#999064';for(let y=90;y<H;y+=32)for(let x=(y/32%2)*16;x<W;x+=32){ctx.fillRect(x+(x*13%7),y+(y*7%5),3,2)}ctx.fillStyle='#827b5a';ctx.globalAlpha=.25;for(let i=0;i<18;i++){let x=(i*97)%540,y=(i*163+80)%960;ctx.fillRect(x,y,rand(12,28),2)}ctx.globalAlpha=1;ctx.fillStyle='#625c42';ctx.fillRect(0,72,W,11);ctx.fillStyle='#c0b37f';ctx.fillRect(0,83,W,3);ctx.fillStyle='#2f3428';ctx.fillRect(0,0,W,72);ctx.fillStyle='#806d43';for(let i=0;i<14;i++){ctx.fillRect(i*42,35+(i%3)*9,5,28);ctx.fillStyle='#b9a261';ctx.fillRect(i*42-2,28+(i%3)*9,9,7);ctx.fillStyle='#806d43'} }
+function drawGround(){
+ ctx.fillStyle='#7b8060';ctx.fillRect(0,72,W,H-72);
+ // pixel grass and earth texture
+ for(let y=82;y<H;y+=18)for(let x=(y*7)%24;x<W;x+=24){let n=(x*3+y*5)%11;ctx.fillStyle=n<3?'#687453':n<5?'#8a8061':'#777b58';ctx.fillRect(x,y,5,3);if(n===7){ctx.fillStyle='#9b9467';ctx.fillRect(x+9,y+7,2,6)}}
+ // beaten central road
+ ctx.fillStyle='#aaa078';ctx.beginPath();ctx.moveTo(205,72);ctx.bezierCurveTo(240,280,170,520,220,960);ctx.lineTo(330,960);ctx.bezierCurveTo(280,630,350,360,305,72);ctx.closePath();ctx.fill();
+ ctx.fillStyle='#958963';for(let y=110;y<H;y+=52){ctx.fillRect(238+(y%4)*8,y,18,3);ctx.fillRect(284+(y%7)*5,y+19,14,3)}
+ // wheel ruts
+ ctx.strokeStyle='#81734f';ctx.lineWidth=5;ctx.beginPath();ctx.moveTo(238,72);ctx.bezierCurveTo(250,360,205,610,245,960);ctx.stroke();ctx.beginPath();ctx.moveTo(302,72);ctx.bezierCurveTo(318,360,270,610,310,960);ctx.stroke();
+ // camp banners
+ ctx.fillStyle='#3b3024';ctx.fillRect(0,72,W,9);ctx.fillStyle='#b9a765';ctx.fillRect(0,81,W,3);
+ ctx.fillStyle='#28251d';ctx.fillRect(0,0,W,72);for(let i=0;i<6;i++){let x=i*96+18;ctx.fillStyle='#4a3a27';ctx.fillRect(x,14,5,58);ctx.fillStyle='#8f3028';ctx.fillRect(x+5,18,62,24);ctx.fillStyle='#d1b36d';ctx.fillRect(x+18,23,28,3);ctx.fillRect(x+29,18,4,14)}}
 function px(x,y,w,h,c){ctx.fillStyle=c;ctx.fillRect(Math.round(x),Math.round(y),w,h)}
-function drawKnight(){let x=knight.x,y=knight.y,a=knight.a;ctx.save();ctx.translate(x,y);ctx.rotate(a);px(-13,8,26,18,'#4a3b2b');px(-10,-15,20,25,'#b4b0a1');px(-13,-7,7,19,'#5f6262');px(6,-7,7,19,'#777764');px(-8,-20,16,14,'#b5b09c');px(-8,-23,16,5,'#d9d2b6');px(-10,-11,20,4,'#7d2921');px(-3,-25,6,7,'#d7c58d');px(-15,-5,5,17,'#786f55');px(-15,-7,7,5,'#c1ad73');ctx.fillStyle='#9d8e64';ctx.beginPath();ctx.moveTo(10,-8);ctx.lineTo(10+state.blade,-5);ctx.lineTo(10+state.blade,-1);ctx.lineTo(10,2);ctx.fill();px(10+state.blade,-5,5,4,'#d9c997');ctx.restore();if(knight.inv>0&&Math.floor(knight.inv*12)%2)ctx.globalAlpha=.55;ctx.globalAlpha=1}
-function drawEnemy(e){ctx.save();ctx.translate(e.x,e.y);ctx.rotate(e.a+Math.PI/2);let red=e.type==='spear';px(-9,-12,18,24,red?'#5f4e38':'#765b3c');px(-6,-17,12,9,red?'#b6a37f':'#c3ad86');px(-7,-20,14,4,'#b5a16c');px(-11,-1,7,17,red?'#495d62':'#71673f');px(4,-1,7,17,red?'#495d62':'#71673f');if(e.hit>0)px(-10,-18,20,36,'#e8d2a4');if(red){px(8,-18,3,35,'#8d7544');px(7,-34,5,18,'#bba579')}else{px(8,-14,4,28,'#6f5838');px(11,-10,12,4,'#7d8275')}ctx.restore()}
-function drawProp(p){ctx.save();ctx.translate(p.x,p.y);if(p.type===0){px(-30,-12,60,24,'#754f29');px(-28,-17,56,8,'#4f3522');px(-24,-24,48,8,'#9a7137');px(-34,-5,8,10,'#b48a4b');px(26,-5,8,10,'#b48a4b')}else if(p.type===1){px(-23,-6,46,12,'#6f502d');px(-27,8,54,7,'#3f3322');px(-18,-16,36,8,'#94703b')}else if(p.type===2){px(-24,-10,48,20,'#77715f');px(-18,-16,34,32,'#9a9275');px(-10,-20,22,38,'#85816c')}else{ctx.fillStyle='rgba(74,68,48,.55)';ctx.beginPath();ctx.ellipse(0,0,34,24,0,0,7);ctx.fill();px(-18,-5,36,6,'#75633a')}ctx.restore()}
+function drawKnight(){let x=knight.x,y=knight.y,a=knight.a;ctx.save();ctx.translate(x,y);ctx.rotate(a);
+ // broad mailed legs and red tabard
+ px(-13,-5,26,18,'#4a3d2d');px(-10,10,8,16,'#777151');px(3,10,8,16,'#777151');px(-16,-17,32,31,'#747c78');px(-12,-22,24,38,'#d4d0b2');px(-9,-19,18,31,'#7d3028');
+ // chest, pauldrons and gorget
+ px(-18,-13,36,8,'#9d9b83');px(-14,-24,28,12,'#b9b8a2');px(-5,-31,10,11,'#c5c09d');px(-4,-29,8,5,'#ddc89a');px(-17,-21,7,12,'#aaa991');px(10,-21,7,12,'#aaa991');
+ // shield and sword
+ px(-24,-12,10,25,'#6f765f');px(-23,-9,8,16,'#a79258');px(-19,-17,5,27,'#4a2d20');ctx.fillStyle='#c7b978';ctx.fillRect(-22,-4,4,13);ctx.fillStyle='#302b22';ctx.fillRect(-20,-2,3,5);
+ ctx.fillStyle='#d8d09e';ctx.beginPath();ctx.moveTo(12,-7);ctx.lineTo(12+state.blade,-2);ctx.lineTo(12+state.blade,2);ctx.lineTo(12,7);ctx.fill();px(12+state.blade,-2,5,4,'#bda76c');
+ // small crusader pennant
+ px(-2,-39,4,22,'#4c3925');px(2,-39,22,8,'#9e342b');px(18,-36,6,4,'#d1bd82');ctx.restore();
+ if(knight.inv>0&&Math.floor(knight.inv*10)%2)ctx.globalAlpha=.65;ctx.globalAlpha=1}
+function drawEnemy(e){ctx.save();ctx.translate(e.x,e.y);ctx.rotate(e.a+Math.PI/2);
+ if(e.type==='spear'){
+  px(-10,-10,20,21,'#626e65');px(-7,-18,14,10,'#bca88a');px(-8,-21,16,5,'#7c6d50');px(-10,-3,5,18,'#4a5149');px(5,-3,5,18,'#4a5149');px(-11,-1,22,5,'#7f2e27');
+  px(12,-19,3,44,'#8b7448');px(10,-35,7,14,'#c2b889');px(14,-38,3,20,'#d9cfa3');
+ }else{
+  px(-9,-10,18,21,'#7a5b3d');px(-6,-18,12,10,'#c0a27c');px(-7,-21,14,5,'#a28d5a');px(-12,-2,6,16,'#6d704a');px(6,-2,6,16,'#6d704a');px(-10,-2,20,5,'#8a7a43');
+  px(10,-15,3,30,'#60472e');px(10,-21,5,12,'#d3c58e');px(13,-18,12,3,'#d3c58e');px(19,-14,3,14,'#d3c58e');
+ }
+ if(e.hit>0){px(-12,-22,24,44,'#ecd8a4')}ctx.restore()}
+function drawProp(p){ctx.save();ctx.translate(p.x,p.y);
+ if(p.type==='wagon'){px(-36,-10,72,22,'#604323');px(-32,-14,64,8,'#92703a');px(-34,-19,68,6,'#513620');px(-29,-28,58,10,'#795631');for(let w of [-27,27]){ctx.fillStyle='#3a2c20';ctx.beginPath();ctx.arc(w,10,12,0,7);ctx.fill();ctx.fillStyle='#b08a50';ctx.beginPath();ctx.arc(w,10,6,0,7);ctx.fill()}px(-38,-3,76,4,'#a27c42')}
+ else if(p.type==='fence'){px(-30,-12,60,8,'#806139');px(-26,8,52,8,'#65492b');px(-23,-20,7,36,'#9b7441');px(16,-20,7,36,'#9b7441');px(-30,-5,60,6,'#5f492b')}
+ else if(p.type==='stone'){px(-24,-10,48,20,'#77715f');px(-18,-18,36,32,'#9a9275');px(-8,-22,18,38,'#85816c');px(-28,-6,10,14,'#686958');px(18,-5,9,13,'#686958')}
+ else{ctx.fillStyle='#544f37';ctx.beginPath();ctx.ellipse(0,0,38,24,0,0,7);ctx.fill();ctx.fillStyle='#6f7153';ctx.beginPath();ctx.ellipse(-5,-2,25,12,.2,0,7);ctx.fill();px(-18,-4,36,5,'#454636')}
+ ctx.restore()}
 function drawDrop(d){ctx.save();ctx.translate(d.x,d.y);ctx.rotate(t*2);if(d.kind==='gold'){px(-5,-5,10,10,'#d2ad57');px(-2,-7,4,14,'#eed17d')}else{px(-5,-8,10,16,'#7d3b2e');px(-7,-4,14,8,'#a84d3e');px(-2,-11,4,22,'#dfc89a')}ctx.restore()}
 function drawSlash(s){ctx.save();ctx.translate(s.x,s.y);ctx.rotate(s.a);ctx.globalAlpha=s.life/.18;ctx.strokeStyle='#eadbaf';ctx.lineWidth=7;ctx.beginPath();ctx.arc(0,0,state.range,-.9,.9);ctx.stroke();ctx.globalAlpha=1;ctx.restore()}
-function drawHUD(){ctx.fillStyle='rgba(36,32,24,.86)';ctx.fillRect(0,0,W,72);ctx.fillStyle='#bda966';ctx.fillRect(12,12,516,3);ctx.fillStyle='#493e29';ctx.fillRect(12,17,150,28);ctx.fillStyle='#8f3127';ctx.fillRect(12,17,150*(state.hp/state.maxHp),28);ctx.strokeStyle='#c5a86a';ctx.lineWidth=2;ctx.strokeRect(12,17,150,28);px(18,23,10,14,'#cbb773');ctx.fillStyle='#f1dba7';ctx.font='bold 15px Georgia';ctx.fillText(Math.ceil(state.hp)+' / '+Math.ceil(state.maxHp),34,38);ctx.textAlign='right';ctx.fillText('◈ '+state.gold,525,36);ctx.textAlign='left';ctx.fillStyle='#3a3325';ctx.fillRect(171,18,210,20);ctx.fillStyle='#a88f4f';ctx.fillRect(171,18,210*(state.xp/state.xpNeed),20);ctx.strokeStyle='#b69a5d';ctx.strokeRect(171,18,210,20);ctx.font='bold 11px Georgia';ctx.fillStyle='#eedba9';ctx.textAlign='center';ctx.fillText('POZIOM '+state.level,276,54);ctx.textAlign='left';ctx.fillStyle='#514732';ctx.fillRect(390,17,138,23);ctx.fillStyle='#c39c50';ctx.fillRect(390,17,138*(1-Math.max(0,choiceT)/30),23);ctx.strokeStyle='#d1b774';ctx.strokeRect(390,17,138,23);ctx.fillStyle='#f2deb0';ctx.font='bold 12px Georgia';ctx.fillText(choiceT>0?'PRZYWOŁANIE':'◉ GOTOWE',410,33);drawMiniCaptain()}
-function drawMiniCaptain(){ctx.fillStyle='rgba(45,40,29,.95)';ctx.fillRect(18,76,118,28);ctx.strokeStyle='#9d8958';ctx.strokeRect(18,76,118,28);px(26,82,11,14,'#6d2d28');ctx.fillStyle='#dfc88e';ctx.font='bold 10px Georgia';ctx.fillText('KAPITAN',44,95)}
+function drawHUD(){
+ ctx.fillStyle='rgba(36,32,24,.94)';ctx.fillRect(0,0,W,72);ctx.fillStyle='#bda966';ctx.fillRect(12,12,516,3);
+ ctx.fillStyle='#493e29';ctx.fillRect(12,17,150,28);ctx.fillStyle='#8f3127';ctx.fillRect(12,17,150*(state.hp/state.maxHp),28);ctx.strokeStyle='#c5a86a';ctx.strokeRect(12,17,150,28);ctx.fillStyle='#f1dba7';ctx.font='bold 15px Georgia';ctx.fillText('ZDROWIE '+Math.ceil(state.hp)+' / '+Math.ceil(state.maxHp),20,38);
+ ctx.fillStyle='#3a3325';ctx.fillRect(171,18,210,20);ctx.fillStyle='#a88f4f';ctx.fillRect(171,18,210*(state.xp/state.xpNeed),20);ctx.strokeStyle='#b69a5d';ctx.strokeRect(171,18,210,20);ctx.textAlign='center';ctx.fillStyle='#eedba9';ctx.font='bold 11px Georgia';ctx.fillText('POZIOM RYCERZA '+state.level,276,54);
+ ctx.textAlign='right';ctx.fillText('◈ ZŁOTO '+state.gold,528,36);ctx.textAlign='left';
+ ctx.fillStyle='#514732';ctx.fillRect(390,17,138,23);ctx.fillStyle='#c39c50';ctx.fillRect(390,17,138*(1-Math.max(0,choiceT)/30),23);ctx.strokeStyle='#d1b774';ctx.strokeRect(390,17,138,23);ctx.fillStyle='#f2deb0';ctx.font='bold 11px Georgia';ctx.fillText(choiceT>0?'PRZYWOŁANIE':'◉ GOTOWE',404,33);
+ drawMiniCaptain()}
+function drawMiniCaptain(){ctx.fillStyle='rgba(45,40,29,.95)';ctx.fillRect(18,76,118,28);ctx.strokeStyle='#9d8958';ctx.strokeRect(18,76,118,28);px(26,82,11,14,'#6d2d28');ctx.fillStyle='#dfc88e';ctx.font='bold 10px Georgia';ctx.fillText('KAPITAN '+Math.min(state.kills,220)+' / 220',44,95)}
 const U=[
-{id:'sword',icon:'⚔',name:'Ostrzejszy miecz',effect:'+4 obrażeń',apply:s=>s.damage+=4,max:5},
-{id:'speedatk',icon:'⌁',name:'Szybsze cięcie',effect:'-12% czasu uderzenia',apply:s=>s.cooldown*=.88,max:6},
-{id:'arc',icon:'◜',name:'Szerszy łuk',effect:'Łuk ataku +18%',apply:s=>s.arc+=.18,max:5},
-{id:'blade',icon:'┃',name:'Dłuższe ostrze',effect:'Zasięg +14',apply:s=>{s.range+=14;s.blade+=10},max:4},
-{id:'halberd',icon:'†',name:'Halabarda',effect:'Broń dodatkowa co 2. cięcie',apply:()=>{},weapon:true,max:1},
-{id:'bow',icon:'➳',name:'Łuk',effect:'Strzały wybierają najbliższy cel',apply:()=>{secondWeapon=true},weapon:true,max:1},
-{id:'heart',icon:'♥',name:'Żelazne serce',effect:'+20 maks. życia i leczenie',apply:s=>{s.maxHp+=20;s.hp=Math.min(s.maxHp,s.hp+20)},max:4},
-{id:'feet',icon:'»',name:'Szybkie nogi',effect:'+12% ruchu',apply:s=>s.speed*=1.12,max:4},
-{id:'armor',icon:'⬟',name:'Gruba kolczuga',effect:'-2 obrażeń od uderzenia',apply:s=>s.armor+=2,max:5},
-{id:'chapel',icon:'✟',name:'Błogosławieństwo',effect:'Co 10 s leczące serce',apply:s=>s.heal+=3,max:3},
-{id:'squire',icon:'♞',name:'Giermek',effect:'+8% doświadczenia',apply:s=>s.xpNeed*=.92,max:3},
-{id:'purse',icon:'◈',name:'Sakwa najemnika',effect:'Nieco więcej złota',apply:s=>{s.gold+=8},max:3}
+{id:'sword',icon:'⚔',name:'Ostrzejszy miecz',effect:'Obrażenia miecza +20% (maks. 5)',apply:s=>{s.baseDamage*=1.20;s.damage=s.baseDamage},max:5},
+{id:'speedatk',icon:'⌁',name:'Szybsze cięcie',effect:'Czas między cięciami -12% (maks. 4)',apply:s=>s.cooldown*=.88,max:4},
+{id:'arc',icon:'◜',name:'Szerszy łuk',effect:'Łuk cięcia miecza +25% (maks. 3)',apply:s=>s.arc*=1.25,max:3},
+{id:'blade',icon:'┃',name:'Dłuższe ostrze',effect:'Zasięg miecza +18% (maks. 3)',apply:s=>{s.range*=1.18;s.blade*=1.18},max:3},
+{id:'halberd',icon:'†',name:'Halabarda',effect:'Druga broń: odrzuca hordę po uderzeniu',apply:s=>s.halberd=true,weapon:true,max:1},
+{id:'bow',icon:'➳',name:'Łuk',effect:'Druga broń: strzały do najbliższych wrogów',apply:s=>{s.bow=true;secondWeapon=true;secondWeaponName='Łuk'},weapon:true,max:1},
+{id:'heart',icon:'♥',name:'Żelazne serce',effect:'Maks. zdrowie +25 i natychmiastowe leczenie +25 (maks. 4)',apply:s=>{s.maxHp+=25;s.hp=clamp(s.hp+25,0,s.maxHp)},max:4},
+{id:'feet',icon:'»',name:'Szybkie nogi',effect:'Szybkość ruchu +10% (maks. 3)',apply:s=>s.speed*=1.10,max:3},
+{id:'armor',icon:'⬟',name:'Gruba kolczuga',effect:'Obrażenia otrzymywane -12% (maks. 3)',apply:s=>s.damageTaken=Math.min(.36,s.damageTaken+.12),max:3},
+{id:'chapel',icon:'✟',name:'Błogosławieństwo kaplicy',effect:'Co 30 s fala odrzuca pobliskich wrogów (maks. 2)',apply:s=>{s.blessing++;s.blessingTimer=30},max:2},
+{id:'squire',icon:'♞',name:'Giermek',effect:'Zasięg łupów i doświadczenia +60% (maks. 2)',apply:s=>s.pickup*=1.60,max:2},
+{id:'purse',icon:'◈',name:'Sakwa najemnika',effect:'Złoto z wrogów +25% (maks. 2)',apply:s=>s.goldBonus+=.25,max:2}
 ];const counts={};
-function openUpgrades(){paused=true;UP.classList.remove('hidden');let pool=U.filter(u=>{counts[u.id]=(counts[u.id]||0);if(u.max===1&&counts[u.id]>=1)return false;return counts[u.id]<u.max});if(selectionCount===2&&!secondWeapon)pool=pool.filter(u=>u.weapon);pool.sort(()=>Math.random()-.5);let choices=pool.slice(0,3);const cards=document.getElementById('cards');cards.innerHTML='';choices.forEach(u=>{let b=document.createElement('button');b.className='card '+(u.weapon?'weapon':'');b.innerHTML=`<div class="card-icon">${u.icon}</div><div><div class="card-name">${u.name}</div><div class="card-effect">${u.effect}</div><div class="card-count">POSIADANE ${counts[u.id]||0} / ${u.max}</div></div>`;b.onclick=()=>{counts[u.id]=(counts[u.id]||0)+1;u.apply(state);if(u.weapon)secondWeapon=true;selectionCount++;UP.classList.add('hidden');paused=false;choiceT=rand(20,30);last=performance.now()};cards.appendChild(b)})}
+function openUpgrades(){paused=true;UP.classList.remove('hidden');let pool=U.filter(u=>{counts[u.id]=(counts[u.id]||0);if(u.max===1&&counts[u.id]>=1)return false;return counts[u.id]<u.max});if(selectionCount>=2&&!secondWeapon)pool=pool.filter(u=>u.weapon);pool.sort(()=>Math.random()-.5);let choices=pool.slice(0,3);const cards=document.getElementById('cards');cards.innerHTML='';choices.forEach(u=>{let b=document.createElement('button');b.className='card '+(u.weapon?'weapon':'');b.innerHTML=`<div class="card-icon">${u.icon}</div><div><div class="card-name">${u.name}</div><div class="card-effect">${u.effect}</div><div class="card-count">POSIADANE ${counts[u.id]||0} / ${u.max}</div></div>`;b.onclick=()=>{counts[u.id]=(counts[u.id]||0)+1;u.apply(state);if(u.weapon){secondWeapon=true;if(u.id==='halberd')secondWeaponName='Halabarda'}selectionCount++;UP.classList.add('hidden');paused=false;choiceT=23+rand(0,7);last=performance.now()};cards.appendChild(b)})}
 document.getElementById('play').onclick=reset;document.getElementById('again').onclick=reset;
 addEventListener('keydown',e=>{keys[e.code]=true;if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code))e.preventDefault()});addEventListener('keyup',e=>keys[e.code]=false);
 canvas.addEventListener('pointerdown',e=>{if(!running||paused)return;let r=canvas.getBoundingRect?canvas.getBoundingRect():canvas.getBoundingClientRect();let x=(e.clientX-r.left)/r.width*W,y=(e.clientY-r.top)/r.height*H;if(y>H*.42){joy.active=true;joy.id=e.pointerId;joy.x=x;joy.y=y;canvas.setPointerCapture(e.pointerId)}});canvas.addEventListener('pointermove',e=>{if(joy.active&&e.pointerId===joy.id){let r=canvas.getBoundingRect?canvas.getBoundingRect():canvas.getBoundingClientRect();let x=(e.clientX-r.left)/r.width*W,y=(e.clientY-r.top)/r.height*H;let dx=x-joy.x,dy=y-joy.y,l=Math.hypot(dx,dy);let max=52;if(l>max){dx=dx/l*max;dy=dy/l*max}joy.dx=dx/max;joy.dy=dy/max}});canvas.addEventListener('pointerup',e=>{if(e.pointerId===joy.id){joy.active=false;joy.dx=0;joy.dy=0}});canvas.addEventListener('pointercancel',()=>{joy.active=false;joy.dx=0;joy.dy=0});
