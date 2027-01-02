@@ -3,7 +3,7 @@ const canvas=document.getElementById('c'),ctx=canvas.getContext('2d');
 const W=540,H=960,MW=2400,MH=3600,TITLE=document.getElementById('title'),UP=document.getElementById('upgrade'),GO=document.getElementById('gameover');
 let running=false,paused=false,last=0,t=0,shake=0,selectionCount=0,choiceT=23,secondWeapon=false,secondWeaponName='';
 const MAP=document.getElementById('map'),CAMP=document.getElementById('camp');
-const campaign={unlocked:1,completed:0,current:1,freeUsed:false,relic:false,repeatGold:false,levelKills:0,levelDeaths:0,brokenProps:0,shieldHp:220,shields:false,horseCharge:false,pendingBoss:null,campaigns:1,campaignIndex:1,appearance:false,bestKills:0,bestTime:0};
+const campaign={unlocked:1,completed:0,current:1,freeUsed:false,relic:false,repeatGold:false,levelKills:0,levelDeaths:0,brokenProps:0,shieldHp:220,shields:false,horseCharge:false,orderBanner:false,pendingBoss:null,campaigns:1,campaignIndex:1,appearance:false,bestKills:0,bestTime:0};
 const settings={sound:true,music:true,vibration:false,removeAds:false};
 const captainThresholds=[220,260,300,340,380];
 let persistClock=0,lastAdShown=false;
@@ -14,16 +14,54 @@ const levels=[
  {name:'Bailey',enemy:'Crossbowmen, armored infantry and walls',target:'Defeat the Captain with at least half health',type:'keep',quota:340},
  {name:'Zitadelle Castle',enemy:'Armored knights, banner bearers and General Marek the Iron',target:'Defeat General Marek the Iron and recover the Pilgrim Shield',type:'castle',quota:380}
 ];
-const state={hp:120,maxHp:220,level:1,xp:0,xpNeed:18,gold:0,kills:0,time:0,damage:25,baseDamage:25,range:150,arc:Math.PI/3,cooldown:.8,blade:54,speed:260,damageTaken:.0,pickup:34,blessing:0,blessingTimer:24,halberd:false,bow:false,goldBonus:0};
+const state={hp:120,maxHp:220,level:1,xp:0,xpNeed:18,gold:0,kills:0,time:0,damage:25,baseDamage:25,range:150,arc:Math.PI/3,cooldown:.8,blade:54,speed:260,damageTaken:.0,pickup:34,blessing:0,blessingTimer:24,sword:true,halberd:false,bow:false,goldBonus:0};
 let knight={x:270,y:510,a:0,inv:0,slash:0,trail:[],moveScale:1,cool:0}, enemies=[],props=[],drops=[],slashes=[],effects=[];
 let battleActive=false,spawnClock=0,bossSpawned=false,stageDeaths=0,screen='title',halberdClock=0,bowClock=0,horseChargeTimer=0,horseChargeCooldown=0,chargeDir={x:0,y:0},chargeHit=new Set(),shieldClocks=[0,0,0];
 const keys={};
 let joy={active:false,x:0,y:0,dx:0,dy:0,id:null,flick:false,flickArmed:true};
 let chargeRequested=false;
+
+const SYNERGY_INFO={
+ shieldVortex:{name:'Shield Vortex',effect:'Orbiting shields hit every 0.28 s instead of 0.35 s; sword hits pull enemies 18 units toward the knight.'},
+ blessedWave:{name:'Blessed Wave',effect:'Blessing wave radius 260 units and knockback 145 units; halberd hits knock enemies back 96 units.'},
+ bannerVolley:{name:'Banner Volley',effect:'While the Order Banner bonus is active, Bow fires one extra arrow at the nearest enemy.'},
+ ironRam:{name:'Iron Ram',effect:'Charge damage 3×, knockback 150 units, and 50% less damage while charging.'},
+ dawnBlade:{name:'Dawn Blade',effect:'Sword arc 20% larger and cut cooldown 15% lower, with a bright gold sword arc.'}
+};
+function resolveSynergies(){
+ const dawnBladeMax=(counts.sword||0)>=5||(counts.speedatk||0)>=4;
+ return {
+  shieldVortex:!!state.sword&&!!campaign.shields,
+  blessedWave:state.blessing>0&&!!state.halberd,
+  bannerVolley:!!state.bow&&!!campaign.orderBanner,
+  ironRam:!!campaign.horseCharge&&(counts.armor||0)>0,
+  dawnBlade:!!state.sword&&dawnBladeMax
+ };
+}
+function activeSynergies(){const active=resolveSynergies();return Object.keys(SYNERGY_INFO).filter(key=>active[key]).map(key=>SYNERGY_INFO[key])}
+function synergyForUpgrade(id){
+ const current=resolveSynergies(),next={...counts};next[id]=(next[id]||0)+1;
+ const nextBlessing=state.blessing+(id==='chapel'?1:0);
+ const nextBow=state.bow||id==='bow',nextHalberd=state.halberd||id==='halberd';
+ const nextShields=campaign.shields||id==='shields',nextBanner=campaign.orderBanner||id==='banner',nextHorse=campaign.horseCharge||id==='horse';
+ const possible={
+  shieldVortex:!!state.sword&&!!nextShields,
+  blessedWave:nextBlessing>0&&nextHalberd,
+  bannerVolley:nextBow&&!!nextBanner,
+  ironRam:!!nextHorse&&(next.armor||0)>0,
+  dawnBlade:!!state.sword&&(next.sword>=5||next.speedatk>=4)
+ };
+ return Object.keys(possible).filter(key=>possible[key]&&!current[key]).map(key=>SYNERGY_INFO[key]);
+}
+function synergyText(items){return items.length?items.map(s=>`${s.name}: ${s.effect}`).join(' · '):'None active';}
+function synergyStatus(){return synergyText(activeSynergies())}
+ function swordArc(){return state.arc*(resolveSynergies().dawnBlade?1.2:1)}
+ function swordCooldown(){return state.cooldown*(resolveSynergies().dawnBlade?.85:1)}
+
 const SAVE_KEY='iron-cross-stage4-v1';
 function saveGame(){
  try{
-  const data={campaign,state:{gold:state.gold,hp:state.hp,maxHp:state.maxHp,level:state.level,xp:state.xp,xpNeed:state.xpNeed,kills:state.kills,time:state.time,damage:state.damage,baseDamage:state.baseDamage,range:state.range,arc:state.arc,cooldown:state.cooldown,blade:state.blade,speed:state.speed,damageTaken:state.damageTaken,pickup:state.pickup,blessing:state.blessing,blessingTimer:state.blessingTimer,halberd:state.halberd,bow:state.bow,goldBonus:state.goldBonus},settings,counts,selectionCount,secondWeapon,secondWeaponName};
+  const data={campaign,state:{gold:state.gold,hp:state.hp,maxHp:state.maxHp,level:state.level,xp:state.xp,xpNeed:state.xpNeed,kills:state.kills,time:state.time,damage:state.damage,baseDamage:state.baseDamage,range:state.range,arc:state.arc,cooldown:state.cooldown,blade:state.blade,speed:state.speed,damageTaken:state.damageTaken,pickup:state.pickup,blessing:state.blessing,blessingTimer:state.blessingTimer,sword:state.sword,halberd:state.halberd,bow:state.bow,goldBonus:state.goldBonus},settings,counts,selectionCount,secondWeapon,secondWeaponName};
   localStorage.setItem(SAVE_KEY,JSON.stringify(data));
  }catch(err){console.warn('Unable to save campaign',err)}
 }
@@ -132,17 +170,17 @@ function update(dt){t+=dt;state.time+=dt;persistClock+=dt;if(persistClock>=5){pe
  const chargeScale=horseChargeTimer>0?2.8:1;
  knight.x=clamp(knight.x+vx*state.speed*knight.moveScale*chargeScale*dt,18,MW-18);
  knight.y=clamp(knight.y+vy*state.speed*knight.moveScale*chargeScale*dt,85,MH-28);
- if(horseChargeTimer>0){for(const e of enemies){const d=Math.hypot(e.x-knight.x,e.y-knight.y);if(d<42&&!chargeHit.has(e)){chargeHit.add(e);e.hp-=state.damage*2;e.hit=.18;if(e.hp<=0)e.dead=true;const a=Math.atan2(e.y-knight.y,e.x-knight.x);e.x=clamp(e.x+Math.cos(a)*85,12,MW-12);e.y=clamp(e.y+Math.sin(a)*85,78,MH-10)}}creditDeadEnemies()}
+ if(horseChargeTimer>0){for(const e of enemies){const d=Math.hypot(e.x-knight.x,e.y-knight.y);if(d<42&&!chargeHit.has(e)){chargeHit.add(e);const ironRam=resolveSynergies().ironRam;e.hp-=state.damage*(ironRam?3:2);e.hit=.18;if(e.hp<=0)e.dead=true;const a=Math.atan2(e.y-knight.y,e.x-knight.x),push=ironRam?150:85;e.x=clamp(e.x+Math.cos(a)*push,12,MW-12);e.y=clamp(e.y+Math.sin(a)*push,78,MH-10)}}creditDeadEnemies()}
  const centrePull=Math.hypot(knight.x-MW/2,knight.y-MH/2);if(centrePull>900){const pull=Math.min(24,(centrePull-900)*.08)*dt;knight.x+=(MW/2-knight.x)/centrePull*pull;knight.y+=(MH/2-knight.y)/centrePull*pull;}
  resolvePlayerProps();
  if(l>.08)knight.a=Math.atan2(vy,vx); // move joystick, sword overrides aim in dense target logic
  let target=null,best=9999;for(const e of enemies){let d=Math.hypot(e.x-knight.x,e.y-knight.y);if(d<state.range*1.15&&d<best){best=d;target=e}}if(target){let sx=0,sy=0;for(const e of enemies){if(Math.hypot(e.x-knight.x,e.y-knight.y)<=state.range*1.15){sx+=Math.cos(Math.atan2(e.y-knight.y,e.x-knight.x));sy+=Math.sin(Math.atan2(e.y-knight.y,e.x-knight.x))}}knight.a=Math.atan2(sy,sx)}
- if(!knight.cool){knight.cool=0}knight.cool-=dt;if(knight.cool<=0){knight.cool=state.cooldown;slash();}
+ if(!knight.cool){knight.cool=0}knight.cool-=dt;if(knight.cool<=0){knight.cool=swordCooldown();slash();}
   if(state.halberd&&halberdClock<=0){halberdClock=1.6;halberdAttack()}
   if(state.bow&&bowClock<=0){bowClock=1.1;bowAttack()}
   if(campaign.shields&&enemies.length){campaign.shieldHp-=dt*1.1;if(campaign.shieldHp<=0)campaign.shieldHp=220
    for(let i=0;i<3;i++){shieldClocks[i]=Math.max(0,shieldClocks[i]-dt);const a=t*1.8+i*Math.PI*2/3,r=62;const sx=knight.x+Math.cos(a)*r,sy=knight.y+Math.sin(a)*r;
-    for(const e of enemies){if(Math.hypot(e.x-sx,e.y-sy)<27&&shieldClocks[i]<=0){shieldClocks[i]=.35;e.hp-=state.damage*.65;e.hit=.12;if(e.hp<=0)e.dead=true}}
+    for(const e of enemies){if(Math.hypot(e.x-sx,e.y-sy)<27&&shieldClocks[i]<=0){shieldClocks[i]=resolveSynergies().shieldVortex?.28:.35;e.hp-=state.damage*.65;e.hit=.12;if(e.hp<=0)e.dead=true}}
    }creditDeadEnemies()
   }
  // enemy separation and movement with solid obstacle avoidance
@@ -154,7 +192,7 @@ function update(dt){t+=dt;state.time+=dt;persistClock+=dt;if(persistClock>=5){pe
   e.x=clamp(e.x+(mx/ml)*step,12,MW-12);e.y=clamp(e.y+(my/ml)*step,78,MH-10);
   resolveEnemyProps(e,mx,my,dt);e.a=Math.atan2(knight.y-e.y,knight.x-e.x);
   if(d<22&&knight.inv<=0){hurt(5*(1-state.damageTaken));knight.inv=.62}}
- state.blessingTimer-=dt;if(state.blessing>0&&state.blessingTimer<=0){state.blessingTimer=24;for(const e of enemies){let d=Math.hypot(e.x-knight.x,e.y-knight.y);if(d<170){let a=Math.atan2(e.y-knight.y,e.x-knight.x);e.x+=Math.cos(a)*85;e.y+=Math.sin(a)*85}}}
+ state.blessingTimer-=dt;if(state.blessing>0&&state.blessingTimer<=0){state.blessingTimer=24;for(const e of enemies){let d=Math.hypot(e.x-knight.x,e.y-knight.y);if(d<(resolveSynergies().blessedWave?260:170)){let a=Math.atan2(e.y-knight.y,e.x-knight.x),push=resolveSynergies().blessedWave?145:85;e.x+=Math.cos(a)*push;e.y+=Math.sin(a)*push}}}
  // collision props and player, sword prop damage handled by slash
  for(const p of props)p.hit=Math.max(0,p.hit-dt);
  resolvePlayerProps();
@@ -170,10 +208,10 @@ function showSummary(reason){document.getElementById('pauseButton').classList.ad
  GO.classList.remove('hidden');
  let minutes=Math.floor(state.time/60),seconds=Math.floor(state.time%60);
  let upgrades=[];for(const u of U){let n=counts[u.id]||0;if(n)upgrades.push(`${u.name} ${n}/${u.max}`)}
- document.getElementById('summary').innerHTML=`${reason}<br>Objective: ${levels[campaign.current-1].target}<br>Time: ${minutes}:${String(seconds).padStart(2,'0')}<br>Kills: ${state.kills}<br>Gold: ${state.gold}<br>Knight Level: ${state.level}<br>Weapons: Sword${secondWeaponName?' + '+secondWeaponName:''}<br>Upgrades: ${upgrades.length?upgrades.join(', '):'none'}`
+ document.getElementById('summary').innerHTML=`${reason}<br>Objective: ${levels[campaign.current-1].target}<br>Time: ${minutes}:${String(seconds).padStart(2,'0')}<br>Kills: ${state.kills}<br>Gold: ${state.gold}<br>Knight Level: ${state.level}<br>Weapons: Sword${secondWeaponName?' + '+secondWeaponName:''}<br>Upgrades: ${upgrades.length?upgrades.join(', '):'none'}<br>Synergies: ${synergyText(activeSynergies())}`
 }
-function hurt(n){let mitigated=n;if(campaign.shields){const hitShield=shieldClocks.findIndex(v=>v<=0);if(hitShield>=0){shieldClocks[hitShield]=.18;mitigated*=.50}else mitigated*=.75}state.hp-=mitigated;shake=7;if(state.heal>0&&Math.random()<.05)state.hp=clamp(state.hp+state.heal,0,state.maxHp)}
-function slash(){knight.slash=.16;knight.trail.unshift(knight.a);knight.trail=knight.trail.slice(0,5);let hitCount=0;for(const e of enemies){let d=Math.hypot(e.x-knight.x,e.y-knight.y),b=Math.atan2(e.y-knight.y,e.x-knight.x);let diff=Math.atan2(Math.sin(b-knight.a),Math.cos(b-knight.a));if(d<=state.range&&Math.abs(diff)<=state.arc){e.hp-=state.damage*(.75+Math.random()*0.5);hitCount++;e.hit=.12;if(e.hp<=0)e.dead=true}}for(const p of props){if(p.hit>0)continue;let d=Math.hypot(p.x-knight.x,p.y-knight.y),b=Math.atan2(p.y-knight.y,p.x-knight.x);let diff=Math.atan2(Math.sin(b-knight.a),Math.cos(b-knight.a));if(d<=state.range&&Math.abs(diff)<=state.arc){p.hp-=state.damage*.75;p.hit=.18;if(p.hp<=0){p.dead=true;campaign.brokenProps++;goldDrop(p.x,p.y)}}}
+function hurt(n){let mitigated=n;if(resolveSynergies().ironRam&&horseChargeTimer>0)mitigated*=.5;if(campaign.shields){const hitShield=shieldClocks.findIndex(v=>v<=0);if(hitShield>=0){shieldClocks[hitShield]=.18;mitigated*=.50}else mitigated*=.75}state.hp-=mitigated;shake=7}
+function slash(){knight.slash=.16;knight.trail.unshift(knight.a);knight.trail=knight.trail.slice(0,5);let hitCount=0;for(const e of enemies){let d=Math.hypot(e.x-knight.x,e.y-knight.y),b=Math.atan2(e.y-knight.y,e.x-knight.x);let diff=Math.atan2(Math.sin(b-knight.a),Math.cos(b-knight.a));if(d<=state.range&&Math.abs(diff)<=swordArc()){e.hp-=state.damage*(.75+Math.random()*0.5);hitCount++;e.hit=.12;if(resolveSynergies().shieldVortex&&d<110){const pull=Math.min(18,d),a=Math.atan2(e.y-knight.y,e.x-knight.x);e.x-=Math.cos(a)*pull;e.y-=Math.sin(a)*pull}if(e.hp<=0)e.dead=true}}for(const p of props){if(p.hit>0)continue;let d=Math.hypot(p.x-knight.x,p.y-knight.y),b=Math.atan2(p.y-knight.y,p.x-knight.x);let diff=Math.atan2(Math.sin(b-knight.a),Math.cos(b-knight.a));if(d<=state.range&&Math.abs(diff)<=swordArc()){p.hp-=state.damage*.75;p.hit=.18;if(p.hp<=0){p.dead=true;campaign.brokenProps++;goldDrop(p.x,p.y)}}}
  props=props.filter(p=>!p.dead);slashes.push({x:knight.x,y:knight.y,a:knight.a,life:.18});if(hitCount>2)shake=2;
  // sword and bow kills share the same XP, kills, gold and removal flow
  creditDeadEnemies();
@@ -184,19 +222,23 @@ function halberdAttack(){
  for(const e of enemies){
   const d=Math.hypot(e.x-knight.x,e.y-knight.y);
   if(d<=190){e.hp-=state.damage*.9;e.hit=.16;if(e.hp<=0)e.dead=true;hit=true;
-   const a=Math.atan2(e.y-knight.y,e.x-knight.x);
-   e.x=clamp(e.x+Math.cos(a)*48,12,MW-12);e.y=clamp(e.y+Math.sin(a)*48,78,MH-10);
+   const a=Math.atan2(e.y-knight.y,e.x-knight.x),push=resolveSynergies().blessedWave?96:48;
+   e.x=clamp(e.x+Math.cos(a)*push,12,MW-12);e.y=clamp(e.y+Math.sin(a)*push,78,MH-10);
   }
  }
  if(hit){shake=2;slashes.push({x:knight.x,y:knight.y,a:knight.a,life:.16})}
  creditDeadEnemies();
 }
 function bowAttack(){
- let target=null,best=520;
- for(const e of enemies){const d=Math.hypot(e.x-knight.x,e.y-knight.y);if(d<=520&&d<best){best=d;target=e}}
- if(!target)return;
- target.hp-=state.damage*.7;target.hit=.10;if(target.hp<=0)target.dead=true;
- slashes.push({x:target.x,y:target.y,a:Math.atan2(target.y-knight.y,target.x-knight.x),life:.12});
+ let targets=[];
+ for(const e of enemies){const d=Math.hypot(e.x-knight.x,e.y-knight.y);if(d<=520)targets.push({e,d})}
+ targets.sort((a,b)=>a.d-b.d);
+ if(!targets.length)return;
+ const count=resolveSynergies().bannerVolley?2:1;
+ for(const target of targets.slice(0,count)){
+  target.e.hp-=state.damage*.7;target.e.hit=.10;if(target.e.hp<=0)target.e.dead=true;
+  slashes.push({x:target.e.x,y:target.e.y,a:Math.atan2(target.e.y-knight.y,target.e.x-knight.x),life:.12});
+ }
  creditDeadEnemies();
 }
 function creditDeadEnemies(){
@@ -289,7 +331,7 @@ function drawProp(p){ctx.save();ctx.translate(p.x,p.y);
  else{ctx.fillStyle='#544f37';ctx.beginPath();ctx.ellipse(0,0,38,24,0,0,7);ctx.fill();ctx.fillStyle='#5d6239';ctx.beginPath();ctx.ellipse(-5,-2,25,12,.2,0,7);ctx.fill();px(-18,-4,36,5,'#454636')}
  ctx.restore()}
 function drawDrop(d){ctx.save();ctx.translate(d.x,d.y);ctx.rotate(t*2);if(d.kind==='gold'){px(-5,-5,10,10,'#d2ad57');px(-2,-7,4,14,'#eed17d')}else{px(-5,-8,10,16,'#7d3b2e');px(-7,-4,14,8,'#a84d3e');px(-2,-11,4,22,'#dfc89a')}ctx.restore()}
-function drawSlash(s){ctx.save();ctx.translate(s.x,s.y);ctx.rotate(s.a);ctx.globalAlpha=s.life/.18;ctx.strokeStyle='#eadbaf';ctx.lineWidth=7;ctx.beginPath();ctx.arc(0,0,state.range,-.9,.9);ctx.stroke();ctx.globalAlpha=1;ctx.restore()}
+function drawSlash(s){ctx.save();ctx.translate(s.x,s.y);ctx.rotate(s.a);ctx.globalAlpha=s.life/.18;ctx.strokeStyle=resolveSynergies().dawnBlade?'#ffd84f':'#eadbaf';ctx.lineWidth=resolveSynergies().dawnBlade?10:7;ctx.beginPath();ctx.arc(0,0,state.range,-swordArc(),swordArc());ctx.stroke();ctx.globalAlpha=1;ctx.restore()}
 function drawHUD(){
  ctx.fillStyle='rgba(36,32,24,.94)';ctx.fillRect(0,0,W,72);ctx.fillStyle='#bda966';ctx.fillRect(12,12,516,3);
  ctx.fillStyle='#493e29';ctx.fillRect(12,17,150,28);ctx.fillStyle='#8f3127';ctx.fillRect(12,17,150*(state.hp/state.maxHp),28);ctx.strokeStyle='#c5a86a';ctx.strokeRect(12,17,150,28);ctx.fillStyle='#f1dba7';ctx.font='bold 15px Georgia';ctx.fillText('Health '+Math.ceil(state.hp)+' / '+Math.ceil(state.maxHp),20,38);
@@ -313,7 +355,7 @@ const U=[
 {id:'squire',icon:'♞',name:'Squire',effect:'Loot and experience pickup range +60% (max 2)',apply:s=>s.pickup*=1.60,max:2},
 {id:'purse',icon:'◈',name:'Mercenary Purse',effect:'Gold from enemies +25% (max 2)',apply:s=>s.goldBonus+=.25,max:2}
 ];const counts={};
-function openUpgrades(){paused=true;UP.classList.remove('hidden');let pool=U.filter(u=>{counts[u.id]=(counts[u.id]||0);if(u.max===1&&counts[u.id]>=1)return false;return counts[u.id]<u.max});if(selectionCount>=2&&!secondWeapon){pool=pool.filter(u=>u.weapon);if(!pool.length)pool=[U.find(u=>u.id==='halberd')]};if(selectionCount===2&&!secondWeapon)pool=pool.filter(u=>u.id==='halberd'||u.weapon);pool.sort(()=>Math.random()-.5);let choices=pool.slice(0,3);const cards=document.getElementById('cards');cards.innerHTML='';choices.forEach(u=>{let b=document.createElement('button');b.className='card '+(u.weapon?'weapon':'');b.innerHTML=`<div class="card-icon">${u.icon}</div><div><div class="card-name">${u.name}</div><div class="card-effect">${u.effect}</div><div class="card-count">OWNED ${counts[u.id]||0} / ${u.max}</div></div>`;b.onclick=()=>{counts[u.id]=(counts[u.id]||0)+1;u.apply(state);if(u.weapon){secondWeapon=true;if(u.id==='halberd')secondWeaponName='Halberd'}selectionCount++;UP.classList.add('hidden');paused=false;choiceT=23+rand(0,7);last=performance.now()};cards.appendChild(b)})}
+function openUpgrades(){paused=true;UP.classList.remove('hidden');let pool=U.filter(u=>{counts[u.id]=(counts[u.id]||0);if(u.max===1&&counts[u.id]>=1)return false;return counts[u.id]<u.max});if(selectionCount>=2&&!secondWeapon){pool=pool.filter(u=>u.weapon);if(!pool.length)pool=[U.find(u=>u.id==='halberd')]};if(selectionCount===2&&!secondWeapon)pool=pool.filter(u=>u.id==='halberd'||u.weapon);pool.sort(()=>Math.random()-.5);let choices=pool.slice(0,3);const cards=document.getElementById('cards');cards.innerHTML='';choices.forEach(u=>{let b=document.createElement('button');b.className='card '+(u.weapon?'weapon':'');b.innerHTML=`<div class="card-icon">${u.icon}</div><div><div class="card-name">${u.name}</div><div class="card-effect">${u.effect}</div><div class="card-count">OWNED ${counts[u.id]||0} / ${u.max}</div></div>`;b.onclick=()=>{counts[u.id]=(counts[u.id]||0)+1;u.apply(state);if(u.weapon){secondWeapon=true;if(u.id==='halberd')secondWeaponName='Halberd';if(u.id==='bow')secondWeaponName='Bow'}selectionCount++;saveGame();UP.classList.add('hidden');paused=false;choiceT=23+rand(0,7);last=performance.now()};const preview=synergyForUpgrade(u.id);if(preview.length)b.querySelector('.card-effect').textContent+=' · Activates '+preview.map(s=>s.name+': '+s.effect).join(' · ');cards.appendChild(b)})}
 function showInfo(title,text){document.getElementById('infoTitle').textContent=title;document.getElementById('infoText').textContent=text;document.getElementById('infoPanel').classList.remove('hidden')}
 function updateBestResult(){campaign.bestKills=Math.max(campaign.bestKills,state.kills);campaign.bestTime=campaign.bestTime?Math.min(campaign.bestTime,state.time):state.time}
 function syncSettings(){document.getElementById('soundToggle').textContent='Sound: '+(settings.sound?'On':'Off');document.getElementById('musicToggle').textContent='Music: '+(settings.music?'On':'Off');document.getElementById('vibrationToggle').textContent='Vibration: '+(settings.vibration?'On':'Off')}
@@ -354,6 +396,7 @@ function repeatLevel(){GO.classList.add('hidden');campaign.repeatGold=true;start
 function showCamp(){
  screen='camp';running=false;paused=true;document.getElementById('pauseButton').classList.add('hidden');MAP.classList.add('hidden');GO.classList.add('hidden');UP.classList.add('hidden');CAMP.classList.remove('hidden');
  document.getElementById('campGold').textContent='Gold: '+state.gold+(campaign.repeatGold?' · repeat gold 25%':'');
+  document.getElementById('campSynergies').textContent='Active Synergies: '+synergyStatus();
  const next=Math.min(campaign.current+1,5),lv=levels[next-1];document.getElementById('campTarget').textContent='Objective: '+lv.target+' · Captain at '+captainThresholds[next-1]+' kills';
  document.getElementById('freeReward').disabled=campaign.freeUsed;document.getElementById('freeReward').textContent=campaign.freeUsed?'Reward Chosen':'Free Reward';
 }
@@ -379,7 +422,7 @@ document.querySelectorAll('[data-camp]').forEach(b=>b.onclick=()=>{
  if(c==='heal')state.hp=state.maxHp;
  if(c==='bandage')state.hp=clamp(state.hp+50,0,state.maxHp);
  if(c==='blessing'){state.blessing++;state.blessingTimer=30}
- if(c==='banner')state.goldBonus+=.25;
+ if(c==='banner'){state.goldBonus+=.25;campaign.orderBanner=true}
  if(c==='supply')state.pickup*=1.20;
  if(c==='horse')campaign.horseCharge=true
  state.gold-=offer.cost;
