@@ -221,11 +221,39 @@ function update(dt){t+=dt;state.time+=dt;persistClock+=dt;feedbackT+=dt;for(let 
 
  effects.length=Math.min(effects.length,PARTICLE_LIMIT);slashes.length=Math.min(slashes.length,PROJECTILE_LIMIT);projectiles.length=Math.min(projectiles.length,PROJECTILE_LIMIT);
  shake*=.86}
+function nextUnlock(){
+ const meta=[];
+ if(campaign.campaigns<2)meta.push({name:'Second Campaign',cost:250,need:Math.max(0,250-state.gold)});
+ if(!campaign.appearance)meta.push({name:'Knight Appearance',cost:80,need:Math.max(0,80-state.gold)});
+ const shop=[['Horse Charge',campaign.horseCharge,180],['Flying Shields',campaign.shields,120],['Order Banner',campaign.orderBanner,60],['Chapel Blessing',state.blessing>0,35],['Blacksmith',false,40],['Medic / Bandage',false,15]];
+ for(const item of shop){if(!item[1])meta.push({name:item[0],cost:item[2],need:Math.max(0,item[2]-state.gold)})}
+ meta.sort((a,b)=>a.need-b.need);
+ return meta[0]||{name:'All unlocked',cost:0,need:0};
+}
+function rewardStatus(){
+ if(campaign.relic)return 'Pilgrim Shield relic obtained';
+ if(campaign.completed>=5)return 'Zitadelle cleared';
+ return 'Progress retained'+(campaign.repeatGold?' · repeat level gold 25%':'');
+}
+function nextBattleStatus(){
+ if(campaign.completed>=5)return 'No next battle — Zitadelle complete';
+ const lv=Math.min(campaign.completed+1,5);
+ return 'Next Battle: '+lv+' · '+levels[lv-1].name+' — '+levels[lv-1].target+' · Captain threshold '+captainThresholds[lv-1];
+}
+function objectiveStatus(){
+ const lv=levels[campaign.current-1];
+ let result='Not reached';
+ if(campaign.completed>=campaign.current)result='Completed';
+ else if(campaign.levelDeaths>0||stageDeaths>0)result='Progress retained — retry available';
+ return lv.target+' · '+result;
+}
 function showSummary(reason){document.getElementById('pauseButton').classList.add('hidden');
  GO.classList.remove('hidden');
  let minutes=Math.floor(state.time/60),seconds=Math.floor(state.time%60);
  let upgrades=[];for(const u of U){let n=counts[u.id]||0;if(n)upgrades.push(`${u.name} ${n}/${u.max}`)}
- document.getElementById('summary').innerHTML=`${reason}<br>Objective: ${levels[campaign.current-1].target}<br>Time: ${minutes}:${String(seconds).padStart(2,'0')}<br>Kills: ${state.kills}<br>Gold: ${state.gold}<br>Knight Level: ${state.level}<br>Weapons: Sword${secondWeaponName?' + '+secondWeaponName:''}<br>Upgrades: ${upgrades.length?upgrades.join(', '):'none'}<br>Synergies: ${synergyText(activeSynergies())}`
+ const unlock=nextUnlock();
+ document.getElementById('again').textContent='REPEAT LEVEL · 1 TAP'+(campaign.repeatGold?' · 25% Gold Retained':' · Gold Progress Retained');
+ document.getElementById('summary').innerHTML=`${reason}<br>Reward: ${rewardStatus()}<br>Objective: ${objectiveStatus()}<br>Time: ${minutes}:${String(seconds).padStart(2,'0')}<br>Kills: ${state.kills} · Level Kills: ${campaign.levelKills}<br>Gold: ${state.gold} · Gold retained${campaign.repeatGold?' at 25% repeat rate':''}<br>Knight Level: ${state.level}<br>Weapons: Sword${secondWeaponName?' + '+secondWeaponName:''}<br>Upgrades: ${upgrades.length?upgrades.join(', '):'none'}<br>Synergies: ${synergyText(activeSynergies())}<br>${nextBattleStatus()}<br>Next Unlock: ${unlock.name} · ${unlock.need>0?'Missing '+unlock.need+' gold':unlock.cost+' gold ready'}`
 }
 function hurt(n){let mitigated=n;if(resolveSynergies().ironRam&&horseChargeTimer>0)mitigated*=.5;if(campaign.shields){const hitShield=shieldClocks.findIndex(v=>v<=0);if(hitShield>=0){shieldClocks[hitShield]=.18;mitigated*=.50;addFeedback('shine',knight.x,knight.y);feedSound(95,.07,.03,'triangle')}else mitigated*=.75}state.hp-=mitigated;shake=7;addRewardText('hurt',knight.x,knight.y-30,mitigated);hitStop=Math.max(hitStop,.045);feedVibrate(28)}
 function slash(){knight.slash=.16;knight.trail.unshift(knight.a);knight.trail=knight.trail.slice(0,5);let hitCount=0,kills=0;for(const e of enemies){let d=Math.hypot(e.x-knight.x,e.y-knight.y),b=Math.atan2(e.y-knight.y,e.x-knight.x);let diff=Math.atan2(Math.sin(b-knight.a),Math.cos(b-knight.a));if(d<=state.range&&Math.abs(diff)<=swordArc()){const damage=state.damage*(.75+Math.random()*0.5);e.hp-=damage;hitCount++;e.hit=.12;addDamageText(e.x,e.y-20,damage);if(e.hp<=0&&!e.dead){e.dead=true;kills++;addDust(e.x,e.y,7)}else{const push=knockback(e,18),a=Math.atan2(e.y-knight.y,e.x-knight.x);e.x=clamp(e.x+Math.cos(a)*push,12,MW-12);e.y=clamp(e.y+Math.sin(a)*push,78,MH-10)}if(resolveSynergies().shieldVortex&&d<110){const pull=Math.min(18,d),a=Math.atan2(e.y-knight.y,e.x-knight.x);e.x-=Math.cos(a)*pull;e.y-=Math.sin(a)*pull}}}for(const p of props){if(p.hit>0)continue;let d=Math.hypot(p.x-knight.x,p.y-knight.y),b=Math.atan2(p.y-knight.y,p.x-knight.x);let diff=Math.atan2(Math.sin(b-knight.a),Math.cos(b-knight.a));if(d<=state.range&&Math.abs(diff)<=swordArc()){p.hp-=state.damage*.75;p.hit=.18;addDust(p.x,p.y,2);if(p.hp<=0){p.dead=true;campaign.brokenProps++;goldDrop(p.x,p.y)}}}
@@ -402,11 +430,10 @@ chargeButton.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropaga
 function showMap(){
  screen='map';running=false;paused=true;document.getElementById('pauseButton').classList.add('hidden');TITLE.classList.add('hidden');GO.classList.add('hidden');CAMP.classList.add('hidden');UP.classList.add('hidden');MAP.classList.remove('hidden');
  const nodes=document.getElementById('mapNodes');nodes.innerHTML='';
- levels.forEach((lv,i)=>{const n=document.createElement('button');n.className='level-node'+(i+1<=campaign.completed?' done':'')+(i+1===campaign.unlocked?' current':'')+(i+1>campaign.unlocked?' locked':'');n.style.left=(i%2?'48%':'4%');n.style.top=(i*14+3)+'%';n.disabled=i+1>campaign.unlocked;n.innerHTML='<strong>'+(i+1)+' · '+lv.name+'</strong><span>'+lv.enemy+'</span>';n.onclick=()=>{campaign.current=i+1;showMapTarget();};nodes.appendChild(n)});
- document.getElementById('campaignTarget').textContent=levels[campaign.current-1].target;
- document.getElementById('enterLevel').textContent='ENTER '+levels[campaign.current-1].name.toUpperCase();
+ levels.forEach((lv,i)=>{const level=i+1;const status=level<=campaign.completed?'COMPLETED':level===campaign.unlocked?'CURRENT':level>campaign.unlocked?'LOCKED':'ROAD';const n=document.createElement('button');n.className='level-node'+(level<=campaign.completed?' done':'')+(level===campaign.unlocked?' current':'')+(level>campaign.unlocked?' locked':'');n.style.left=(i%2?'48%':'4%');n.style.top=(i*14+3)+'%';n.disabled=level>campaign.unlocked;n.innerHTML='<strong>'+level+' · '+lv.name+'</strong><span>'+status+' · '+lv.enemy+'</span>';n.onclick=()=>{campaign.current=level;showMapTarget();};nodes.appendChild(n)});
+ showMapTarget();
 }
-function showMapTarget(){document.getElementById('campaignTarget').textContent=levels[campaign.current-1].target;document.getElementById('enterLevel').textContent='ENTER '+levels[campaign.current-1].name.toUpperCase()}
+function showMapTarget(){const target=levels[campaign.current-1],unlock=nextUnlock();document.getElementById('campaignTarget').textContent='Road to Zitadelle · '+target.target+' · Future campaigns: '+(campaign.campaigns>=2?'Second Campaign unlocked':'Second Campaign locked (250 gold)')+' · Relic goal: '+(campaign.relic?'Pilgrim Shield obtained':'Defeat General Marek the Iron')+' · Next unlock: '+unlock.name+(unlock.need>0?' — missing '+unlock.need+' gold':' — ready');document.getElementById('enterLevel').textContent='ENTER '+target.name.toUpperCase()}
 document.getElementById('enterLevel').onclick=()=>startLevel(false);
 function startLevel(repeat){
  MAP.classList.add('hidden');CAMP.classList.add('hidden');screen='battle';campaign.repeatGold=repeat;chargeButton.classList.toggle('charge-ready',campaign.horseCharge);
@@ -419,8 +446,9 @@ function showCamp(){
  screen='camp';running=false;paused=true;document.getElementById('pauseButton').classList.add('hidden');MAP.classList.add('hidden');GO.classList.add('hidden');UP.classList.add('hidden');CAMP.classList.remove('hidden');
  document.getElementById('campGold').textContent='Gold: '+state.gold+(campaign.repeatGold?' · repeat gold 25%':'');
   document.getElementById('campSynergies').textContent='Active Synergies: '+synergyStatus();
- const next=Math.min(campaign.current+1,5),lv=levels[next-1];document.getElementById('campTarget').textContent='Objective: '+lv.target+' · Captain at '+captainThresholds[next-1]+' kills';
- document.getElementById('freeReward').disabled=campaign.freeUsed;document.getElementById('freeReward').textContent=campaign.freeUsed?'Reward Chosen':'Free Reward';
+ const complete=campaign.completed>=5,next=Math.min(campaign.completed+1,5),lv=levels[next-1],unlock=nextUnlock();document.getElementById('campTarget').textContent=(complete?'Zitadelle: campaign complete':nextBattleStatus())+' · Objective: '+lv.target+' · Relic goal: '+(campaign.relic?'Pilgrim Shield obtained':'Defeat General Marek the Iron')+' · Next unlock: '+unlock.name+(unlock.need>0?' · Missing '+unlock.need+' gold':' · '+unlock.cost+' gold ready')+' · Free Reward: '+(campaign.freeUsed?'chosen':'available')+' · Paid supplies available';
+ document.getElementById('freeReward').disabled=campaign.freeUsed;document.getElementById('freeReward').textContent=campaign.freeUsed?'Reward Chosen':'Claim Free Reward';
+ document.getElementById('nextBattle').textContent=complete?'View Zitadelle Map':('NEXT BATTLE · '+lv.name+' → '+lv.target+' (Captain '+captainThresholds[next-1]+')');
 }
 document.getElementById('freeReward').onclick=()=>{if(campaign.freeUsed)return;campaign.freeUsed=true;state.hp=clamp(state.hp+30,0,state.maxHp);saveGame();showCamp()};
 document.getElementById('campMap').onclick=()=>showMap();
