@@ -2,14 +2,14 @@
 const canvas=document.getElementById('c'),ctx=canvas.getContext('2d');
 const W=540,H=960,TITLE=document.getElementById('title'),UP=document.getElementById('upgrade'),GO=document.getElementById('gameover');
 let running=false,paused=false,last=0,t=0,shake=0,selectionCount=0,choiceT=23,secondWeapon=false,secondWeaponName='';
-const state={hp:100,maxHp:100,level:1,xp:0,xpNeed:18,gold:0,kills:0,time:0,damage:20,baseDamage:20,range:92,arc:1.15,cooldown:.48,blade:54,speed:145,damageTaken:.0,pickup:34,blessing:0,blessingTimer:30,halberd:false,bow:false,goldBonus:0};
+const state={hp:120,maxHp:220,level:1,xp:0,xpNeed:18,gold:0,kills:0,time:0,damage:20,baseDamage:20,range:92,arc:1.15,cooldown:.48,blade:54,speed:145,damageTaken:.0,pickup:34,blessing:0,blessingTimer:30,halberd:false,bow:false,goldBonus:0};
 let knight={x:270,y:510,a:0,inv:0,slash:0,trail:[],moveScale:1,cool:0}, enemies=[],props=[],drops=[],slashes=[];
 const keys={};
 let joy={active:false,x:0,y:0,dx:0,dy:0,id:null};
 const rand=(a,b)=>a+Math.random()*(b-a),clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 function reset(){
  for(const k in counts)delete counts[k];
- Object.assign(state,{hp:100,maxHp:100,level:1,xp:0,xpNeed:18,gold:0,kills:0,time:0,damage:20,baseDamage:20,range:92,arc:1.15,cooldown:.48,blade:54,speed:145,damageTaken:0,pickup:34,blessing:0,blessingTimer:30,halberd:false,bow:false,goldBonus:0,heal:0});
+ Object.assign(state,{hp:120,maxHp:220,level:1,xp:0,xpNeed:18,gold:0,kills:0,time:0,damage:20,baseDamage:20,range:92,arc:1.15,cooldown:.48,blade:54,speed:145,damageTaken:0,pickup:34,blessing:0,blessingTimer:30,halberd:false,bow:false,goldBonus:0,heal:0});
  knight={x:270,y:510,a:0,inv:0,slash:0,trail:[],moveScale:1,cool:0};
  enemies=[];props=[];drops=[];slashes=[];
  selectionCount=0;choiceT=23;secondWeapon=false;secondWeaponName='';t=0;shake=0;joy.active=false;joy.dx=0;joy.dy=0;
@@ -83,7 +83,6 @@ function showSummary(reason){
 }
 function hurt(n){state.hp-=n;shake=7;if(state.heal>0&&Math.random()<.05)state.hp=clamp(state.hp+state.heal,0,state.maxHp)}
 function slash(){knight.slash=.16;knight.trail.unshift(knight.a);knight.trail=knight.trail.slice(0,5);let hitCount=0;for(const e of enemies){let d=Math.hypot(e.x-knight.x,e.y-knight.y),b=Math.atan2(e.y-knight.y,e.x-knight.x);let diff=Math.atan2(Math.sin(b-knight.a),Math.cos(b-knight.a));if(d<=state.range+state.blade*.25&&Math.abs(diff)<=state.arc){e.hp-=state.damage*(.75+Math.random()*0.5);hitCount++;e.hit=.12;if(e.hp<=0)e.dead=true}}for(const p of props){if(p.hit>0)continue;let d=Math.hypot(p.x-knight.x,p.y-knight.y),b=Math.atan2(p.y-knight.y,p.x-knight.x);let diff=Math.atan2(Math.sin(b-knight.a),Math.cos(b-knight.a));if(d<=state.range&&Math.abs(diff)<=state.arc){p.hp-=state.damage*.75;p.hit=.18;if(p.hp<=0){p.dead=true;goldDrop(p.x,p.y)}}}
- creditDeadEnemies();
  props=props.filter(p=>!p.dead);if(state.halberd){for(const e of enemies){let d=Math.hypot(e.x-knight.x,e.y-knight.y);if(d<state.range+30){let a=Math.atan2(e.y-knight.y,e.x-knight.x);e.x+=Math.cos(a)*18;e.y+=Math.sin(a)*18}}}if(state.bow){let target=null,best=999;for(const e of enemies){let d=Math.hypot(e.x-knight.x,e.y-knight.y);if(d<260&&d<best){best=d;target=e}}if(target){target.hp-=10;if(target.hp<=0)target.dead=true}}slashes.push({x:knight.x,y:knight.y,a:knight.a,life:.18});if(hitCount>2)shake=2;
  // sword and bow kills share the same XP, kills, gold and removal flow
  creditDeadEnemies();
@@ -166,4 +165,4 @@ function openUpgrades(){paused=true;UP.classList.remove('hidden');let pool=U.fil
 document.getElementById('play').onclick=reset;document.getElementById('again').onclick=reset;
 addEventListener('keydown',e=>{keys[e.code]=true;if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code))e.preventDefault()});addEventListener('keyup',e=>keys[e.code]=false);
 canvas.addEventListener('pointerdown',e=>{if(!running||paused)return;let r=canvas.getBoundingRect?canvas.getBoundingRect():canvas.getBoundingClientRect();let x=(e.clientX-r.left)/r.width*W,y=(e.clientY-r.top)/r.height*H;if(y>H*.42){joy.active=true;joy.id=e.pointerId;joy.x=x;joy.y=y;canvas.setPointerCapture(e.pointerId)}});canvas.addEventListener('pointermove',e=>{if(joy.active&&e.pointerId===joy.id){let r=canvas.getBoundingRect?canvas.getBoundingRect():canvas.getBoundingClientRect();let x=(e.clientX-r.left)/r.width*W,y=(e.clientY-r.top)/r.height*H;let dx=x-joy.x,dy=y-joy.y,l=Math.hypot(dx,dy);let max=52;if(l>max){dx=dx/l*max;dy=dy/l*max}joy.dx=dx/max;joy.dy=dy/max}});canvas.addEventListener('pointerup',e=>{if(e.pointerId===joy.id){joy.active=false;joy.dx=0;joy.dy=0}});canvas.addEventListener('pointercancel',()=>{joy.active=false;joy.dx=0;joy.dy=0});
-for(let i=0;i<34;i++)spawnEnemy(0);spawnFirst();makeProps();draw();
+makeProps();draw();
