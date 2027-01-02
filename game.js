@@ -443,12 +443,14 @@ document.getElementById('nextBattle').onclick=()=>{campaign.freeUsed=false;if(ca
  document.getElementById('removeAds').onclick=()=>{settings.removeAds=true;saveGame();showInfo('Remove Ads','Remove Ads purchase placeholder. No payment is processed in this build.')};
  document.getElementById('rewardAd').onclick=()=>showInfo('Reward Ad','Rewarded ad placeholder. No ad is shown and no reward is granted in this build.');
 function spawnType(type,x,y){
- const m={fork:{hp:30,speed:44,gold:0},spear:{hp:34,speed:38,gold:0},archer:{hp:26,speed:46,gold:0,ranged:true},crossbow:{hp:38,speed:32,gold:0,ranged:true},armored:{hp:62,speed:34,gold:0},knight:{hp:72,speed:37,gold:0},banner:{hp:55,speed:35,gold:0},captain:{hp:260,speed:30,gold:0,boss:true,captain:true},general:{hp:460,speed:34,gold:0,boss:true,general:true}};
- const q=m[type]||m.fork,p=x===undefined||y===undefined?spawnPosition():{x,y};enemies.push({x:p.x,y:p.y,type:type==='archer'||type==='crossbow'?'spear':'fork',hp:q.hp,maxHp:q.hp,speed:q.speed,a:0,hit:0,seed:rand(0,6),gold:q.gold,kind:type,boss:q.boss,captain:q.captain,general:q.general,ranged:q.ranged,telegraph:0,attackCd:2.5,shootCd:1.7+rand(0,1.4)});
+  const m={fork:{hp:22,speed:46},spear:{hp:32,speed:38},archer:{hp:25,speed:34,ranged:true},crossbow:{hp:42,speed:27,ranged:true},armored:{hp:76,speed:25},knight:{hp:78,speed:34},banner:{hp:58,speed:32},captain:{hp:280,speed:29,boss:true,captain:true},general:{hp:500,speed:32,boss:true,general:true}};
+  const q=m[type]||m.fork,p=x===undefined||y===undefined?spawnPosition():{x,y};
+  enemies.push({x:p.x,y:p.y,type:type==='archer'||type==='crossbow'?'spear':'fork',hp:q.hp,maxHp:q.hp,speed:q.speed,a:0,hit:0,seed:rand(0,6),gold:0,kind:type,boss:q.boss,captain:q.captain,general:q.general,ranged:q.ranged,telegraph:0,attackCd:1.8+rand(0,.8),shootCd:1.4+rand(0,1.2),recover:0,phase:1,phaseSummoned:false,contactCd:0,aimX:p.x,aimY:p.y,aimA:0,attackShape:''});
+  return;
 }
 function updateCampaignBattle(dt){
  if(!battleActive||!running)return;
- spawnClock-=dt;const lv=levels[campaign.current-1];const threshold=lvThreshold();const progress=Math.min(1,campaign.levelKills/threshold);const targetCount=Math.max(40,Math.min(100,Math.round(40+(100-40)*progress)));
+ spawnClock-=dt;const lv=levels[campaign.current-1];const threshold=lvThreshold();const progress=Math.min(1,campaign.levelKills/threshold);const targetCount=Math.round(40+(100-40)*progress);
  if(spawnClock<=0&&enemies.filter(e=>!e.boss).length<targetCount){spawnClock=campaign.current>=4?.18:.28;
   const roll=Math.random();let kind='fork';
   if(campaign.current===1)kind=roll<.58?'fork':'spear';
