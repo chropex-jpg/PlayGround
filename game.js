@@ -17,6 +17,7 @@ const levels=[
 const state={hp:120,maxHp:220,level:1,xp:0,xpNeed:18,gold:0,kills:0,time:0,damage:25,baseDamage:25,range:150,arc:Math.PI/3,cooldown:.8,blade:54,speed:260,damageTaken:.0,pickup:34,blessing:0,blessingTimer:24,sword:true,halberd:false,bow:false,goldBonus:0};
 let knight={x:270,y:510,a:0,inv:0,slash:0,trail:[],moveScale:1,cool:0}, enemies=[],props=[],drops=[],slashes=[],effects=[],projectiles=[];
 let battleActive=false,spawnClock=0,bossSpawned=false,stageDeaths=0,screen='title',halberdClock=0,bowClock=0,horseChargeTimer=0,horseChargeCooldown=0,chargeDir={x:0,y:0},chargeHit=new Set(),shieldClocks=[0,0,0];
+let battlefieldEvents=[],eliteSpawnClock=12,eliteSpawnCount=0,eventClock=28,eventCount=0,eventNote='No battlefield event yet',eventUpgradeChoice=false;
 let hitStop=0,feedbackT=0,audioContext=null;
 const PARTICLE_LIMIT=500,PROJECTILE_LIMIT=200;
 const pools={effects:[],slashes:[],projectiles:[],drops:[]};
@@ -106,6 +107,7 @@ function reset(){
  campaign.levelKills=0;
  campaign.pendingBoss=null;
  bossSpawned=false;
+ battlefieldEvents=[];eliteSpawnClock=12;eliteSpawnCount=0;eventClock=28;eventCount=0;eventNote='No battlefield event yet';eventUpgradeChoice=false;
  knight={x:MW/2,y:MH/2,a:0,inv:0,slash:0,trail:[],moveScale:1,cool:0};
  for(const item of effects)release('effects',item,PARTICLE_LIMIT);for(const item of slashes)release('slashes',item,PROJECTILE_LIMIT);for(const item of projectiles)release('projectiles',item,PROJECTILE_LIMIT);for(const item of drops)release('drops',item,PROJECTILE_LIMIT);
  enemies=[];props=[];drops.length=0;slashes.length=0;projectiles.length=0;effects.length=0;enemyGridReady=false;
@@ -183,9 +185,24 @@ function resolveEnemyProps(e,dx,dy,dt){
  return scale;
 }
 function spawnEnemy(delay,x,y){const kind=Math.random()<.42?'spear':'fork',a=rand(0,Math.PI*2),d=rand(560,720);enemies.push({x:x??clamp(knight.x+Math.cos(a)*d,24,MW-24),y:y??clamp(knight.y+Math.sin(a)*d,90,MH-24),type:kind,hp:typeHp(),maxHp:30,speed:rand(34,48),a:0,hit:0,seed:rand(0,6),gold:0,kind,telegraph:0})}
+function spawnElite(){const p=spawnPosition();spawnType('elite',p.x,p.y);const elite=enemies[enemies.length-1];if(!elite)return null;elite.hp=elite.maxHp=68;elite.speed=31;elite.elite=true;elite.gold=12;elite.xp=3;addFeedback('upgrade',elite.x,elite.y-42);addDust(elite.x,elite.y,10);return elite}
+function spawnBattlefieldEvent(){
+ const a=rand(0,Math.PI*2),d=rand(230,320),x=clamp(knight.x+Math.cos(a)*d,80,MW-80),y=clamp(knight.y+Math.sin(a)*d,130,MH-80);
+ const reward=['gold','heal','upgrade'][Math.floor(Math.random()*3)],label=reward==='gold'?'Gold Cache':reward==='heal'?'Field Medic':'Blessed Choice';
+ battlefieldEvents.push({x,y,reward,label});eventCount++;eventNote=label+' · marked beacon';addFeedback('shine',x,y);feedSound(520,.09,.025,'sine');
+}
+function collectBattlefieldEvents(){
+ for(let i=battlefieldEvents.length-1;i>=0;i--){const event=battlefieldEvents[i];if(Math.hypot(knight.x-event.x,knight.y-event.y)>34)continue;
+  battlefieldEvents.splice(i,1);
+  if(event.reward==='gold'){const base=Math.round(35*(1+state.goldBonus)),amount=campaign.repeatGold?repeatGoldValue(base):base;state.gold+=amount;eventNote=event.label+' collected · +'+amount+' gold';addRewardText('gold',knight.x,knight.y-30,amount);feedSound(760,.08,.03,'triangle')}
+  else if(event.reward==='heal'){const amount=Math.min(55,state.maxHp-state.hp);state.hp=clamp(state.hp+55,0,state.maxHp);eventNote=event.label+' collected · +'+amount+' HP';if(amount)addRewardText('heal',knight.x,knight.y-30,amount);feedSound(620,.08,.03,'sine')}
+  else{eventUpgradeChoice=true;eventNote=event.label+' collected · choose one upgrade';feedSound(520,.1,.03,'sine');openUpgrades()}
+  addFeedback('shine',knight.x,knight.y);addDust(knight.x,knight.y,8);feedVibrate(18);
+ }
+}
 function typeHp(){return rand(18,22)}
 function loop(now){if(!running)return;let dt=Math.min(.033,(now-last)/1000);last=now;if(hitStop>0){hitStop=Math.max(0,hitStop-dt);draw()}else if(!paused){update(dt);draw()}else draw();requestAnimationFrame(loop)}
-function update(dt){dt=Math.min(.033,Math.max(0,dt));viewLeft=clamp(knight.x-W/2,0,MW-W);viewTop=clamp(knight.y-H/2,72,MH-H);viewRight=viewLeft+W;viewBottom=viewTop+H;buildEnemyGrid();t+=dt;state.time+=dt;persistClock+=dt;feedbackT+=dt;for(let i=effects.length-1;i>=0;i--){const fx=effects[i];fx.life-=dt;fx.x+=(fx.vx||0)*dt;fx.y+=(fx.vy||0)*dt;if(fx.kind==='dust')fx.vy+=35*dt;if(fx.life<=0){effects[i]=effects[effects.length-1];effects.pop();release('effects',fx,PARTICLE_LIMIT)}}if(persistClock>=5){persistClock=0;saveGame()}choiceT-=dt;knight.inv=Math.max(0,knight.inv-dt);knight.slash=Math.max(0,knight.slash-dt);halberdClock-=dt;bowClock-=dt;
+function update(dt){dt=Math.min(.033,Math.max(0,dt));viewLeft=clamp(knight.x-W/2,0,MW-W);viewTop=clamp(knight.y-H/2,72,MH-H);viewRight=viewLeft+W;viewBottom=viewTop+H;buildEnemyGrid();t+=dt;state.time+=dt;persistClock+=dt;feedbackT+=dt;eliteSpawnClock-=dt;eventClock-=dt;if(eliteSpawnClock<=0){spawnElite();eliteSpawnClock=rand(18,24)}if(eventClock<=0){spawnBattlefieldEvent();eventClock=rand(24,32)}collectBattlefieldEvents();for(let i=effects.length-1;i>=0;i--){const fx=effects[i];fx.life-=dt;fx.x+=(fx.vx||0)*dt;fx.y+=(fx.vy||0)*dt;if(fx.kind==='dust')fx.vy+=35*dt;if(fx.life<=0){effects[i]=effects[effects.length-1];effects.pop();release('effects',fx,PARTICLE_LIMIT)}}if(persistClock>=5){persistClock=0;saveGame()}choiceT-=dt;knight.inv=Math.max(0,knight.inv-dt);knight.slash=Math.max(0,knight.slash-dt);halberdClock-=dt;bowClock-=dt;
  let vx=0,vy=0;if(keys.ArrowLeft||keys.KeyA)vx--;if(keys.ArrowRight||keys.KeyD)vx++;if(keys.ArrowUp||keys.KeyW)vy--;if(keys.ArrowDown||keys.KeyS)vy++;if(joy.active){vx+=joy.dx;vy+=joy.dy}let l=Math.hypot(vx,vy);if(l>1){vx/=l;vy/=l}
  if((keys.Space||chargeRequested)&&campaign.horseCharge&&horseChargeCooldown<=0&&l>.08){chargeDir={x:vx,y:vy};horseChargeTimer=.55;horseChargeCooldown=3.5;chargeHit=new Set();addFeedback('shine',knight.x,knight.y);addDust(knight.x,knight.y,6);feedSound(110,.07,.035,'sawtooth');feedVibrate(18)}
   chargeRequested=false;
@@ -268,7 +285,7 @@ function showSummary(reason){document.getElementById('pauseButton').classList.ad
  let upgrades=[];for(const u of U){let n=counts[u.id]||0;if(n)upgrades.push(`${u.name} ${n}/${u.max}`)}
  const unlock=nextUnlock();
  document.getElementById('again').textContent='REPEAT LEVEL · 1 TAP'+(campaign.repeatGold?' · 25% Gold Retained':' · Gold Progress Retained');
- document.getElementById('summary').innerHTML=`${reason}<br>Reward: ${rewardStatus()}<br>Objective: ${objectiveStatus()}<br>Time: ${minutes}:${String(seconds).padStart(2,'0')}<br>Kills: ${state.kills} · Level Kills: ${campaign.levelKills}<br>Gold: ${state.gold} · Gold retained${campaign.repeatGold?' at 25% repeat rate':''}<br>Knight Level: ${state.level}<br>Weapons: Sword${secondWeaponName?' + '+secondWeaponName:''}<br>Upgrades: ${upgrades.length?upgrades.join(', '):'none'}<br>Synergies: ${synergyText(activeSynergies())}<br>${nextBattleStatus()}<br>Next Unlock: ${unlock.name} · ${unlock.need>0?'Missing '+unlock.need+' gold':unlock.cost+' gold ready'}`
+ document.getElementById('summary').innerHTML=`${reason}<br>Reward: ${rewardStatus()}<br>Objective: ${objectiveStatus()}<br>Time: ${minutes}:${String(seconds).padStart(2,'0')}<br>Kills: ${state.kills} · Level Kills: ${campaign.levelKills}<br>Gold: ${state.gold} · Gold retained${campaign.repeatGold?' at 25% repeat rate':''}<br>Knight Level: ${state.level}<br>Weapons: Sword${secondWeaponName?' + '+secondWeaponName:''}<br>Upgrades: ${upgrades.length?upgrades.join(', '):'none'}<br>Synergies: ${synergyText(activeSynergies())}<br>${nextBattleStatus()}<br>Side Objective: ${eventNote}<br>Next Unlock: ${unlock.name} · ${unlock.need>0?'Missing '+unlock.need+' gold':unlock.cost+' gold ready'}`
 }
 function hurt(n){let mitigated=n;if(resolveSynergies().ironRam&&horseChargeTimer>0)mitigated*=.5;if(campaign.shields){const hitShield=shieldClocks.findIndex(v=>v<=0);if(hitShield>=0){shieldClocks[hitShield]=.18;mitigated*=.50;addFeedback('shine',knight.x,knight.y);feedSound(95,.07,.03,'triangle')}else mitigated*=.75}state.hp-=mitigated;shake=7;addRewardText('hurt',knight.x,knight.y-30,mitigated);hitStop=Math.max(hitStop,.045);feedVibrate(28)}
 function slash(){knight.slash=.16;knight.trail.unshift(knight.a);knight.trail=knight.trail.slice(0,5);let hitCount=0,kills=0;for(const e of enemies){let d=Math.hypot(e.x-knight.x,e.y-knight.y),b=Math.atan2(e.y-knight.y,e.x-knight.x);let diff=Math.atan2(Math.sin(b-knight.a),Math.cos(b-knight.a));if(d<=state.range&&Math.abs(diff)<=swordArc()){const damage=state.damage*(.75+Math.random()*0.5);e.hp-=damage;hitCount++;e.hit=.12;addDamageText(e.x,e.y-20,damage);if(e.hp<=0&&!e.dead){e.dead=true;kills++;addDust(e.x,e.y,7)}else{const push=knockback(e,18),a=Math.atan2(e.y-knight.y,e.x-knight.x);e.x=clamp(e.x+Math.cos(a)*push,12,MW-12);e.y=clamp(e.y+Math.sin(a)*push,78,MH-10)}if(resolveSynergies().shieldVortex&&d<110){const pull=Math.min(18,d),a=Math.atan2(e.y-knight.y,e.x-knight.x);e.x-=Math.cos(a)*pull;e.y-=Math.sin(a)*pull}}}for(const p of props){if(p.hit>0)continue;let d=Math.hypot(p.x-knight.x,p.y-knight.y),b=Math.atan2(p.y-knight.y,p.x-knight.x);let diff=Math.atan2(Math.sin(b-knight.a),Math.cos(b-knight.a));if(d<=state.range&&Math.abs(diff)<=swordArc()){p.hp-=state.damage*.75;p.hit=.18;addDust(p.x,p.y,2);if(p.hp<=0){p.dead=true;campaign.brokenProps++;goldDrop(p.x,p.y)}}}
@@ -305,12 +322,13 @@ function creditDeadEnemies(){
   for(const e of enemies){
    if(!e.dead||e.credited)continue;
    e.credited=true;
-   state.xp+=1;state.kills++;campaign.levelKills++;
+   state.xp+=e.elite?(e.xp||3):1;state.kills++;campaign.levelKills++;
    if(e.boss)campaign.pendingBoss={kind:e.kind,general:!!e.general,captain:!!e.captain};
    if(!e.boss){
     let value=0;
-    if(e.captain||e.kind==='captain')value=40;
-    else if(e.kind==='general'||e.kind==='elite'||e.kind==='armored'||e.kind==='knight'||e.kind==='banner')value=5;
+    if(e.elite||e.kind==='elite')value=e.gold||12;
+    else if(e.captain||e.kind==='captain')value=40;
+    else if(e.kind==='general'||e.kind==='armored'||e.kind==='knight'||e.kind==='banner')value=5;
     else if(Math.random()<.20)value=1;
     if(value>0){
      const base=Math.round(value*(1+state.goldBonus));
@@ -402,7 +420,7 @@ function drawHUD(){
  ctx.fillStyle='#493e29';ctx.fillRect(12,17,150,28);ctx.fillStyle='#8f3127';ctx.fillRect(12,17,150*(state.hp/state.maxHp),28);ctx.strokeStyle='#c5a86a';ctx.strokeRect(12,17,150,28);ctx.fillStyle='#f1dba7';ctx.font='bold 15px Georgia';ctx.fillText('Health '+Math.ceil(state.hp)+' / '+Math.ceil(state.maxHp),20,38);
  ctx.fillStyle='#3a3325';ctx.fillRect(171,18,210,20);ctx.fillStyle='#a88f4f';ctx.fillRect(171,18,210*(state.xp/state.xpNeed),20);ctx.strokeStyle='#b69a5d';ctx.strokeRect(171,18,210,20);ctx.textAlign='center';ctx.fillStyle='#eedba9';ctx.font='bold 11px Georgia';ctx.fillText('Knight Level '+state.level,276,54);
  ctx.textAlign='right';ctx.fillText('◈ Gold '+state.gold,528,36);ctx.textAlign='left';
- ctx.fillStyle='#514732';ctx.fillRect(390,17,138,23);ctx.fillStyle='#c39c50';ctx.fillRect(390,17,138*(1-Math.max(0,choiceT)/30),23);ctx.strokeStyle='#d1b774';ctx.strokeRect(390,17,138,23);ctx.fillStyle='#f2deb0';ctx.font='bold 11px Georgia';ctx.fillText(choiceT>0?'CHOICE TIMER':'◉ READY',404,33);
+ ctx.fillStyle='#514732';ctx.fillRect(390,17,138,23);ctx.fillStyle='#c39c50';ctx.fillRect(390,17,138*(1-Math.max(0,choiceT)/30),23);ctx.strokeStyle='#d1b774';ctx.strokeRect(390,17,138,23);ctx.fillStyle='#f2deb0';ctx.font='bold 11px Georgia';ctx.fillText(choiceT>0?'CHOICE TIMER':'◉ READY',404,33);ctx.textAlign='left';ctx.fillStyle='#dfc98f';ctx.font='bold 10px Georgia';ctx.fillText('Side Objective: '+eventNote,18,67);
  drawMiniCaptain()}
 function lvThreshold(){return captainThresholds[campaign.current-1]||captainThresholds[0]}
 function drawMiniCaptain(){ctx.fillStyle='rgba(45,40,29,.95)';ctx.fillRect(18,76,118,28);ctx.strokeStyle='#9d8958';ctx.strokeRect(18,76,118,28);px(26,82,11,14,'#6d2d28');ctx.fillStyle='#dfc88e';ctx.font='bold 10px Georgia';ctx.fillText('Captain '+Math.min(campaign.levelKills,lvThreshold())+' / '+lvThreshold(),44,95)}
@@ -461,7 +479,7 @@ function repeatLevel(){GO.classList.add('hidden');campaign.repeatGold=true;start
 function showCamp(){
  screen='camp';running=false;paused=true;document.getElementById('pauseButton').classList.add('hidden');MAP.classList.add('hidden');GO.classList.add('hidden');UP.classList.add('hidden');CAMP.classList.remove('hidden');
  document.getElementById('campGold').textContent='Gold: '+state.gold+(campaign.repeatGold?' · repeat gold 25%':'');
-  document.getElementById('campSynergies').textContent='Active Synergies: '+synergyStatus();
+  document.getElementById('campSynergies').textContent='Active Synergies: '+synergyStatus()+' · Side Objective: '+eventNote;
  const complete=campaign.completed>=5,next=Math.min(campaign.completed+1,5),lv=levels[next-1],unlock=nextUnlock();document.getElementById('campTarget').textContent=(complete?'Zitadelle: campaign complete':nextBattleStatus())+' · Objective: '+lv.target+' · Relic goal: '+(campaign.relic?'Pilgrim Shield obtained':'Defeat General Marek the Iron')+' · Next unlock: '+unlock.name+(unlock.need>0?' · Missing '+unlock.need+' gold':' · '+unlock.cost+' gold ready')+' · Free Reward: '+(campaign.freeUsed?'chosen':'available')+' · Paid supplies available';
  document.getElementById('freeReward').disabled=campaign.freeUsed;document.getElementById('freeReward').textContent=campaign.freeUsed?'Reward Chosen':'Claim Free Reward';
  document.getElementById('nextBattle').textContent=complete?'View Zitadelle Map':('NEXT BATTLE · '+lv.name+' → '+lv.target+' (Captain '+captainThresholds[next-1]+')');
@@ -565,4 +583,4 @@ function updateCampaignBattle(dt){
    else{campaign.completed=Math.max(campaign.completed,campaign.current);campaign.unlocked=Math.min(5,campaign.completed+1);state.hp=clamp(state.hp,0,state.maxHp);saveGame();showCamp()}
  }
 }
-window.__stage51={state,campaign,get enemies(){return enemies},get drops(){return drops},get knight(){return knight},get joy(){return joy},counts,levels,captainThresholds,update,updateCampaignBattle,spawnFirst,slash,openUpgrades,reset,startLevel,showCamp,saveGame,loadGame,get running(){return running},get paused(){return paused},get screen(){return screen},get bossSpawned(){return bossSpawned},get choiceT(){return choiceT},get secondWeapon(){return secondWeapon},get deaths(){return stageDeaths},keys};loadGame();makeProps();draw();
+window.__stage51={state,campaign,get enemies(){return enemies},get drops(){return drops},get battlefieldEvents(){return battlefieldEvents},get eliteSpawnClock(){return eliteSpawnClock},get eliteSpawnCount(){return eliteSpawnCount},get eventClock(){return eventClock},get eventCount(){return eventCount},get eventNote(){return eventNote},get eventUpgradeChoice(){return eventUpgradeChoice},spawnElite,spawnBattlefieldEvent,collectBattlefieldEvents,get knight(){return knight},get joy(){return joy},counts,levels,captainThresholds,update,updateCampaignBattle,spawnFirst,slash,openUpgrades,reset,startLevel,showCamp,saveGame,loadGame,get running(){return running},get paused(){return paused},get screen(){return screen},get bossSpawned(){return bossSpawned},get choiceT(){return choiceT},get secondWeapon(){return secondWeapon},get deaths(){return stageDeaths},keys};loadGame();makeProps();draw();
