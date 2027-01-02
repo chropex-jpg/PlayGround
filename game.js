@@ -3,20 +3,20 @@ const canvas=document.getElementById('c'),ctx=canvas.getContext('2d');
 const W=540,H=960,MW=2400,MH=3600,TITLE=document.getElementById('title'),UP=document.getElementById('upgrade'),GO=document.getElementById('gameover');
 let running=false,paused=false,last=0,t=0,shake=0,selectionCount=0,choiceT=23,secondWeapon=false,secondWeaponName='';
 const MAP=document.getElementById('map'),CAMP=document.getElementById('camp');
-const campaign={unlocked:1,completed:0,current:1,freeUsed:false,relic:false,repeatGold:false,levelKills:0,levelDeaths:0,brokenProps:0,shieldHp:220,shields:false,pendingBoss:null,campaigns:1,campaignIndex:1,appearance:false,bestKills:0,bestTime:0};
+const campaign={unlocked:1,completed:0,current:1,freeUsed:false,relic:false,repeatGold:false,levelKills:0,levelDeaths:0,brokenProps:0,shieldHp:220,shields:false,horseCharge:false,pendingBoss:null,campaigns:1,campaignIndex:1,appearance:false,bestKills:0,bestTime:0};
 const settings={sound:true,music:true,vibration:false,removeAds:false};
 const captainThresholds=[220,260,300,340,380];
 let persistClock=0,lastAdShown=false;
 const levels=[
- {name:'Field',enemy:'Farmers with forks and spear militia',target:'Defeat the Captain',type:'field',quota:220},
- {name:'Forest',enemy:'Militia, archers and woodland obstacles',target:'Defeat the Captain',type:'forest',quota:260},
- {name:'Village',enemy:'Infantry, archers and houses',target:'Defeat the Captain',type:'village',quota:300},
- {name:'Bailey',enemy:'Crossbowmen, armored infantry and walls',target:'Defeat the Captain',type:'keep',quota:340},
+ {name:'Field',enemy:'Farmers with forks and spear militia',target:'Kill 150 enemies (Captain appears at 220 kills)',type:'field',quota:220},
+ {name:'Forest',enemy:'Militia, archers and woodland obstacles',target:'Defeat the Captain without dying',type:'forest',quota:260},
+ {name:'Village',enemy:'Infantry, archers and houses',target:'Destroy 10 obstacles and defeat the Captain',type:'village',quota:300},
+ {name:'Bailey',enemy:'Crossbowmen, armored infantry and walls',target:'Defeat the Captain with at least half health',type:'keep',quota:340},
  {name:'Zitadelle Castle',enemy:'Armored knights, banner bearers and General Marek the Iron',target:'Defeat General Marek the Iron and recover the Pilgrim Shield',type:'castle',quota:380}
 ];
-const state={hp:120,maxHp:220,level:1,xp:0,xpNeed:18,gold:0,kills:0,time:0,damage:25,baseDamage:25,range:150,arc:Math.PI/3,cooldown:.8,blade:54,speed:145,damageTaken:.0,pickup:34,blessing:0,blessingTimer:24,halberd:false,bow:false,goldBonus:0};
+const state={hp:120,maxHp:220,level:1,xp:0,xpNeed:18,gold:0,kills:0,time:0,damage:25,baseDamage:25,range:150,arc:Math.PI/3,cooldown:.8,blade:54,speed:260,damageTaken:.0,pickup:34,blessing:0,blessingTimer:24,halberd:false,bow:false,goldBonus:0};
 let knight={x:270,y:510,a:0,inv:0,slash:0,trail:[],moveScale:1,cool:0}, enemies=[],props=[],drops=[],slashes=[],effects=[];
-let battleActive=false,spawnClock=0,bossSpawned=false,stageDeaths=0,screen='title',halberdClock=0,bowClock=0;
+let battleActive=false,spawnClock=0,bossSpawned=false,stageDeaths=0,screen='title',halberdClock=0,bowClock=0,horseChargeTimer=0,horseChargeCooldown=0,chargeDir={x:0,y:0},chargeHit=new Set(),shieldClocks=[0,0,0];
 const keys={};
 let joy={active:false,x:0,y:0,dx:0,dy:0,id:null};
 const SAVE_KEY='iron-cross-stage4-v1';
@@ -35,7 +35,7 @@ function loadGame(){
   for(const k of Object.keys(settings))if(typeof data.settings?.[k]==='boolean')settings[k]=data.settings[k];
   for(const u of U)counts[u.id]=Math.max(0,Math.min(u.max,Number(data.counts?.[u.id])||0));
   selectionCount=Math.max(0,Number(data.selectionCount)||0);secondWeapon=!!data.secondWeapon||state.halberd||state.bow;secondWeaponName=String(data.secondWeaponName|| (state.halberd?'Halberd':state.bow?'Bow':''));
-  state.hp=clamp(state.hp,0,state.maxHp);campaign.unlocked=clamp(campaign.unlocked,1,5);campaign.completed=clamp(campaign.completed,0,5);campaign.current=clamp(campaign.current,1,5);campaign.levelKills=0;campaign.pendingBoss=null;state.gold=Math.max(0,Math.floor(state.gold));
+  state.hp=clamp(state.hp,0,state.maxHp);state.speed=Math.max(260,state.speed);campaign.unlocked=clamp(campaign.unlocked,1,5);campaign.completed=clamp(campaign.completed,0,5);campaign.current=clamp(campaign.current,1,5);campaign.levelKills=0;campaign.pendingBoss=null;state.gold=Math.max(0,Math.floor(state.gold));
  }catch(err){console.warn('Unable to load campaign save',err)}
 }
 
@@ -53,17 +53,44 @@ function reset(){
  TITLE.classList.add('hidden');GO.classList.add('hidden');UP.classList.add('hidden');
  last=performance.now();requestAnimationFrame(loop)
 }
-function spawnFirst(){for(let i=0;i<8;i++){const a=rand(0,Math.PI*2),d=rand(70,125);spawnEnemy(0,knight.x+Math.cos(a)*d,knight.y+Math.sin(a)*d)}}
+function spawnPosition(){
+ const min=560,max=720,halfW=W/2,halfH=H/2;
+ for(let tries=0;tries<64;tries++){
+  const a=rand(0,Math.PI*2),d=rand(min,max),x=knight.x+Math.cos(a)*d,y=knight.y+Math.sin(a)*d;
+  if(x<24||x>MW-24||y<90||y>MH-24)continue;
+  if(Math.abs(x-knight.x)<=halfW&&Math.abs(y-knight.y)<=halfH)continue;
+  return{x,y};
+ }
+ // At map edges, choose a legal point on a ring after checking all directions.
+ for(let a=rand(0,Math.PI*2),i=0;i<72;i++,a+=Math.PI/36){
+  const d=640,x=knight.x+Math.cos(a)*d,y=knight.y+Math.sin(a)*d;
+  if(x>=24&&x<=MW-24&&y>=90&&y<=MH-24&&(Math.abs(x-knight.x)>halfW||Math.abs(y-knight.y)>halfH))return{x,y};
+ }
+ return{x:clamp(knight.x<MW/2?knight.x+640:knight.x-640,24,MW-24),y:clamp(knight.y<MH/2?knight.y+640:knight.y-640,90,MH-24)};
+}
+function spawnFirst(){for(let i=0;i<8;i++){const p=spawnPosition();spawnEnemy(0,p.x,p.y)}}
 function makeProps(){
- const sets={
-  1:[[70,270,'wagon'],[430,310,'fence'],[130,690,'stone'],[390,735,'mud'],[270,280,'fence'],[480,540,'stone'],[70,500,'mud'],[245,820,'wagon'],[420,170,'mud'],[130,890,'fence'],[310,630,'stone'],[55,760,'wagon']],
-  2:[[55,190,'tree'],[485,210,'tree'],[70,390,'tree'],[470,420,'tree'],[130,620,'tree'],[430,650,'tree'],[265,300,'mud'],[300,720,'mud'],[210,510,'fence'],[350,540,'fence']],
-  3:[[65,210,'house'],[430,220,'house'],[270,390,'well'],[70,610,'fence'],[470,610,'fence'],[155,760,'stone'],[390,790,'wagon']],
-  4:[[270,220,'gate'],[65,350,'wall'],[475,350,'wall'],[145,520,'stall'],[395,520,'stall'],[270,690,'stone'],[270,820,'gate']],
-  5:[[270,210,'gate'],[65,350,'wall'],[475,350,'wall'],[270,420,'relic'],[95,680,'banner'],[445,680,'banner'],[270,820,'gate']]
+ const themes={
+  1:['wagon','fence','stone','mud'],
+  2:['tree','tree','tree','mud','fence'],
+  3:['house','stall','well','fence','wagon'],
+  4:['gate','wall','wall','stall','stone'],
+  5:['gate','wall','wall','banner','stone']
  };
- const spots=sets[campaign.current]||sets[1];
- props=[];spots.forEach(p=>{let [x,y,type]=p;x+=MW/2-270;y+=MH/2-510;let solid=['wagon','fence','stone','tree','house','well','wall','gate','stall','banner','relic'].includes(type);props.push({x,y,type,solid,hp:solid?35:999,w:['wagon','house','gate','wall','well'].includes(type)?76:type==='fence'?58:type==='tree'?48:type==='banner'?44:64,hit:0})})
+ const theme=themes[campaign.current]||themes[1],spots=[];
+ // A broad, staggered grid spreads cover across the full map while leaving
+ // at least 180 world units between collision circles for clear passages.
+ for(let row=0;row<13;row++)for(let col=0;col<9;col++){
+  const x=145+col*263+(row%2?12:0),y=175+row*270;
+  if(Math.hypot(x-MW/2,y-MH/2)<285)continue;
+  const type=theme[(row*7+col*3+campaign.current)%theme.length];
+  spots.push([x,y,type]);
+ }
+ if(campaign.current===5)spots.push([MW/2+300,MH/2,'relic']);
+ props=spots.map(([x,y,type])=>{
+  const solid=type!=='mud'&&type!=='relic';
+  return{x,y,type,solid,hp:solid?35:999,w:['wagon','house','gate','wall','well'].includes(type)?76:type==='fence'?58:type==='tree'?48:type==='banner'?44:64,hit:0};
+ });
 }
 function propRadius(p){return ({wagon:37,fence:30,stone:22,tree:25,house:40,well:32,wall:40,gate:40,stall:34,banner:18,relic:26})[p.type]||24}
 function resolvePlayerProps(){
@@ -76,7 +103,7 @@ function resolvePlayerProps(){
 function resolveEnemyProps(e,dx,dy,dt){
  let scale=1;
  for(const p of props){
-  if(p.type==='mud'&&Math.hypot(e.x-p.x,e.y-p.y)<34)scale=.58;
+  if(p.type==='mud'&&Math.hypot(e.x-p.x,e.y-p.y)<34)scale=.25;
   if(!p.solid)continue;
   let px=e.x-p.x,py=e.y-p.y,pd=Math.hypot(px,py)||1,r=propRadius(p)+10;
   if(pd<r){e.x+=px/pd*(r-pd);e.y+=py/pd*(r-pd)}
@@ -88,10 +115,15 @@ function typeHp(){return rand(18,22)}
 function loop(now){if(!running)return;let dt=Math.min(.033,(now-last)/1000);last=now;if(!paused){update(dt);draw()}else draw();requestAnimationFrame(loop)}
 function update(dt){t+=dt;state.time+=dt;persistClock+=dt;if(persistClock>=5){persistClock=0;saveGame()}choiceT-=dt;knight.inv=Math.max(0,knight.inv-dt);knight.slash=Math.max(0,knight.slash-dt);halberdClock-=dt;bowClock-=dt;
  let vx=0,vy=0;if(keys.ArrowLeft||keys.KeyA)vx--;if(keys.ArrowRight||keys.KeyD)vx++;if(keys.ArrowUp||keys.KeyW)vy--;if(keys.ArrowDown||keys.KeyS)vy++;if(joy.active){vx+=joy.dx;vy+=joy.dy}let l=Math.hypot(vx,vy);if(l>1){vx/=l;vy/=l}
+ if(keys.Space&&campaign.horseCharge&&horseChargeCooldown<=0&&l>.08){chargeDir={x:vx,y:vy};horseChargeTimer=.55;horseChargeCooldown=3.5;chargeHit=new Set()}
+ horseChargeCooldown=Math.max(0,horseChargeCooldown-dt);horseChargeTimer=Math.max(0,horseChargeTimer-dt);
+ if(horseChargeTimer>0){vx=chargeDir.x;vy=chargeDir.y;l=Math.max(.08,Math.hypot(vx,vy));vx/=l;vy/=l}
  knight.moveScale=1;
- for(const p of props){if(p.type==='mud'&&Math.hypot(knight.x-p.x,knight.y-p.y)<38)knight.moveScale=.58}
- knight.x=clamp(knight.x+vx*state.speed*knight.moveScale*dt,18,MW-18);
- knight.y=clamp(knight.y+vy*state.speed*knight.moveScale*dt,85,MH-28);
+ for(const p of props){if(p.type==='mud'&&Math.hypot(knight.x-p.x,knight.y-p.y)<38)knight.moveScale=.25}
+ const chargeScale=horseChargeTimer>0?2.8:1;
+ knight.x=clamp(knight.x+vx*state.speed*knight.moveScale*chargeScale*dt,18,MW-18);
+ knight.y=clamp(knight.y+vy*state.speed*knight.moveScale*chargeScale*dt,85,MH-28);
+ if(horseChargeTimer>0){for(const e of enemies){const d=Math.hypot(e.x-knight.x,e.y-knight.y);if(d<42&&!chargeHit.has(e)){chargeHit.add(e);e.hp-=state.damage*2;e.hit=.18;if(e.hp<=0)e.dead=true;const a=Math.atan2(e.y-knight.y,e.x-knight.x);e.x=clamp(e.x+Math.cos(a)*85,12,MW-12);e.y=clamp(e.y+Math.sin(a)*85,78,MH-10)}}creditDeadEnemies()}
  const centrePull=Math.hypot(knight.x-MW/2,knight.y-MH/2);if(centrePull>900){const pull=Math.min(24,(centrePull-900)*.08)*dt;knight.x+=(MW/2-knight.x)/centrePull*pull;knight.y+=(MH/2-knight.y)/centrePull*pull;}
  resolvePlayerProps();
  if(l>.08)knight.a=Math.atan2(vy,vx); // move joystick, sword overrides aim in dense target logic
@@ -99,7 +131,11 @@ function update(dt){t+=dt;state.time+=dt;persistClock+=dt;if(persistClock>=5){pe
  if(!knight.cool){knight.cool=0}knight.cool-=dt;if(knight.cool<=0){knight.cool=state.cooldown;slash();}
   if(state.halberd&&halberdClock<=0){halberdClock=1.6;halberdAttack()}
   if(state.bow&&bowClock<=0){bowClock=1.1;bowAttack()}
-  if(campaign.shields&&enemies.length){campaign.shieldHp-=dt*1.1;if(campaign.shieldHp<=0){campaign.shieldHp=220;for(let i=0;i<3;i++){const e=enemies[(Math.random()*enemies.length)|0];if(e){e.hp-=18;if(e.hp<=0)e.dead=true}}creditDeadEnemies()}}
+  if(campaign.shields&&enemies.length){campaign.shieldHp-=dt*1.1;if(campaign.shieldHp<=0)campaign.shieldHp=220
+   for(let i=0;i<3;i++){shieldClocks[i]=Math.max(0,shieldClocks[i]-dt);const a=t*1.8+i*Math.PI*2/3,r=62;const sx=knight.x+Math.cos(a)*r,sy=knight.y+Math.sin(a)*r;
+    for(const e of enemies){if(Math.hypot(e.x-sx,e.y-sy)<27&&shieldClocks[i]<=0){shieldClocks[i]=.35;e.hp-=state.damage*.65;e.hit=.12;if(e.hp<=0)e.dead=true}}
+   }creditDeadEnemies()
+  }
  // enemy separation and movement with solid obstacle avoidance
 
  for(const e of enemies){e.hit=Math.max(0,e.hit-dt);let dx=knight.x-e.x,dy=knight.y-e.y,d=Math.hypot(dx,dy)||1;let mx=dx/d,my=dy/d;
@@ -127,7 +163,7 @@ function showSummary(reason){document.getElementById('pauseButton').classList.ad
  let upgrades=[];for(const u of U){let n=counts[u.id]||0;if(n)upgrades.push(`${u.name} ${n}/${u.max}`)}
  document.getElementById('summary').innerHTML=`${reason}<br>Objective: ${levels[campaign.current-1].target}<br>Time: ${minutes}:${String(seconds).padStart(2,'0')}<br>Kills: ${state.kills}<br>Gold: ${state.gold}<br>Knight Level: ${state.level}<br>Weapons: Sword${secondWeaponName?' + '+secondWeaponName:''}<br>Upgrades: ${upgrades.length?upgrades.join(', '):'none'}`
 }
-function hurt(n){state.hp-=n;shake=7;if(state.heal>0&&Math.random()<.05)state.hp=clamp(state.hp+state.heal,0,state.maxHp)}
+function hurt(n){let mitigated=n;if(campaign.shields){const hitShield=shieldClocks.findIndex(v=>v<=0);if(hitShield>=0){shieldClocks[hitShield]=.18;mitigated*=.50}else mitigated*=.75}state.hp-=mitigated;shake=7;if(state.heal>0&&Math.random()<.05)state.hp=clamp(state.hp+state.heal,0,state.maxHp)}
 function slash(){knight.slash=.16;knight.trail.unshift(knight.a);knight.trail=knight.trail.slice(0,5);let hitCount=0;for(const e of enemies){let d=Math.hypot(e.x-knight.x,e.y-knight.y),b=Math.atan2(e.y-knight.y,e.x-knight.x);let diff=Math.atan2(Math.sin(b-knight.a),Math.cos(b-knight.a));if(d<=state.range&&Math.abs(diff)<=state.arc){e.hp-=state.damage*(.75+Math.random()*0.5);hitCount++;e.hit=.12;if(e.hp<=0)e.dead=true}}for(const p of props){if(p.hit>0)continue;let d=Math.hypot(p.x-knight.x,p.y-knight.y),b=Math.atan2(p.y-knight.y,p.x-knight.x);let diff=Math.atan2(Math.sin(b-knight.a),Math.cos(b-knight.a));if(d<=state.range&&Math.abs(diff)<=state.arc){p.hp-=state.damage*.75;p.hit=.18;if(p.hp<=0){p.dead=true;campaign.brokenProps++;goldDrop(p.x,p.y)}}}
  props=props.filter(p=>!p.dead);slashes.push({x:knight.x,y:knight.y,a:knight.a,life:.18});if(hitCount>2)shake=2;
  // sword and bow kills share the same XP, kills, gold and removal flow
@@ -184,6 +220,8 @@ function drawGround(){
  ctx.fillStyle='#28251d';ctx.fillRect(0,0,W,72);for(let i=0;i<6;i++){let x=i*96+18;ctx.fillStyle='#4a3a27';ctx.fillRect(x,14,5,58);ctx.fillStyle=lv===5?'#5f6d73':lv===4?'#8f3028':'#a34a31';ctx.fillRect(x+5,18,62,24);ctx.fillStyle='#d1b36d';ctx.fillRect(x+18,23,28,3);ctx.fillRect(x+29,18,4,14)}}
 function px(x,y,w,h,c){ctx.fillStyle=c;ctx.fillRect(Math.round(x),Math.round(y),w,h)}
 function drawKnight(){let x=knight.x,y=knight.y,a=knight.a;ctx.save();ctx.translate(x,y);ctx.rotate(a);
+ if(horseChargeTimer>0){ctx.save();ctx.rotate(-a);ctx.globalAlpha=.38;ctx.fillStyle='#d9c56f';ctx.beginPath();ctx.ellipse(-18,0,28,12,0,0,Math.PI*2);ctx.fill();ctx.restore()}
+ if(campaign.shields){for(let i=0;i<3;i++){const angle=t*1.8+i*Math.PI*2/3,r=62,sx=Math.cos(angle)*r,sy=Math.sin(angle)*r;ctx.save();ctx.rotate(-a);ctx.translate(sx,sy);ctx.fillStyle='rgba(224,209,139,.42)';ctx.strokeStyle='#eadbaf';ctx.lineWidth=3;ctx.beginPath();ctx.arc(0,0,15,0,Math.PI*2);ctx.fill();ctx.stroke();ctx.restore()}}
  ctx.fillStyle='rgba(20,18,12,.38)';ctx.beginPath();ctx.ellipse(0,13,22,9,0,0,Math.PI*2);ctx.fill();
  // crisp helm, bright mail, red cross tabard
  px(-14,-5,28,23,'#343b38');px(-11,12,9,17,'#686d61');px(3,12,9,17,'#686d61');px(-16,-17,32,31,'#aeb2a6');px(-12,-22,24,38,'#f0e7c5');px(-9,-19,18,31,'#9e382d');px(-4,-18,8,31,'#e8d99d');px(-2,-14,4,23,'#f2ecd1');
@@ -306,7 +344,7 @@ document.querySelectorAll('[data-camp]').forEach(b=>b.onclick=()=>{
   blessing:{name:'Chapel',cost:35,effect:'Add one Chapel blessing'},
   banner:{name:'Order Banner',cost:60,effect:'Enemy gold +25% for this campaign'},
   supply:{name:'Merchant',cost:25,effect:'Pickup range +20%'},
-  horse:{name:'Horse Charge',cost:180,effect:'Movement speed +25%'}
+  horse:{name:'Horse Charge',cost:180,effect:'Unlock directional charge (3.5-second cooldown)'}
  };
  const offer=offers[c],before=state.gold,message=document.getElementById('campMessage');
  if(!offer)return;
@@ -318,7 +356,7 @@ document.querySelectorAll('[data-camp]').forEach(b=>b.onclick=()=>{
  if(c==='blessing'){state.blessing++;state.blessingTimer=30}
  if(c==='banner')state.goldBonus+=.25;
  if(c==='supply')state.pickup*=1.20;
- if(c==='horse')state.speed*=1.25;
+ if(c==='horse')campaign.horseCharge=true
  state.gold-=offer.cost;
  saveGame();showCamp();
  message.textContent=offer.name+' · '+offer.effect+' · Gold before: '+before+' · cost: '+offer.cost+' · Gold after: '+state.gold;
@@ -336,7 +374,7 @@ document.getElementById('nextBattle').onclick=()=>{campaign.freeUsed=false;if(ca
  document.getElementById('rewardAd').onclick=()=>showInfo('Reward Ad','Rewarded ad placeholder. No ad is shown and no reward is granted in this build.');
 function spawnType(type,x,y){
  const m={fork:{hp:30,speed:44,gold:1},spear:{hp:34,speed:38,gold:1},archer:{hp:26,speed:46,gold:1,ranged:true},crossbow:{hp:38,speed:32,gold:1,ranged:true},armored:{hp:62,speed:34,gold:2},knight:{hp:72,speed:37,gold:2},banner:{hp:55,speed:35,gold:2},captain:{hp:260,speed:30,gold:10,boss:true,captain:true},general:{hp:460,speed:34,gold:20,boss:true,general:true}};
- const q=m[type]||m.fork;enemies.push({x:x??rand(20,520),y:y??rand(100,920),type:type==='archer'||type==='crossbow'?'spear':'fork',hp:q.hp,maxHp:q.hp,speed:q.speed,a:0,hit:0,seed:rand(0,6),gold:q.gold,kind:type,boss:q.boss,captain:q.captain,general:q.general,ranged:q.ranged,telegraph:0,attackCd:2.5,shootCd:1.7+rand(0,1.4)});
+ const q=m[type]||m.fork,p=x===undefined||y===undefined?spawnPosition():{x,y};enemies.push({x:p.x,y:p.y,type:type==='archer'||type==='crossbow'?'spear':'fork',hp:q.hp,maxHp:q.hp,speed:q.speed,a:0,hit:0,seed:rand(0,6),gold:q.gold,kind:type,boss:q.boss,captain:q.captain,general:q.general,ranged:q.ranged,telegraph:0,attackCd:2.5,shootCd:1.7+rand(0,1.4)});
 }
 function updateCampaignBattle(dt){
  if(!battleActive||!running)return;
@@ -358,6 +396,13 @@ function updateCampaignBattle(dt){
  creditDeadEnemies();
  const defeated=campaign.pendingBoss;
  if(defeated){running=false;paused=true;battleActive=false;campaign.pendingBoss=null;
+   let objectiveMet=true,objectiveReason='Objective completed';
+   if(campaign.current===1)objectiveMet=campaign.levelKills>=150;
+   if(campaign.current===2)objectiveMet=campaign.levelDeaths===0&&stageDeaths===0;
+   if(campaign.current===3)objectiveMet=campaign.brokenProps>=10;
+   if(campaign.current===4)objectiveMet=state.hp>=state.maxHp*.5;
+   if(campaign.current===5)objectiveMet=!!defeated.general;
+   if(!objectiveMet){objectiveReason='Objective failed — required objective incomplete';updateBestResult();saveGame();showSummary(objectiveReason);return}
    if(defeated.general){campaign.relic=true;campaign.completed=5;campaign.unlocked=5;updateBestResult();saveGame();showSummary('General Marek the Iron defeated — Pilgrim Shield obtained')}
    else{campaign.completed=Math.max(campaign.completed,campaign.current);campaign.unlocked=Math.min(5,campaign.completed+1);state.hp=clamp(state.hp,0,state.maxHp);saveGame();showCamp()}
  }
