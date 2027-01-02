@@ -5,11 +5,11 @@ let running=false,paused=false,last=0,t=0,shake=0,selectionCount=0,choiceT=23,se
 const MAP=document.getElementById('map'),CAMP=document.getElementById('camp');
 const campaign={unlocked:1,completed:0,current:1,freeUsed:false,relic:false,repeatGold:false,levelKills:0,levelDeaths:0,brokenProps:0,shieldHp:220,shields:false,pendingBoss:null};
 const levels=[
- {name:'Pole',enemy:'chłopi z widłami i milicja z włóczniami',target:'Zabij 150 wrogów',type:'field',quota:150},
- {name:'Las',enemy:'milicja, łucznicy i przeszkody drzew',target:'Ukończ poziom bez śmierci',type:'forest',quota:165},
- {name:'Wieś',enemy:'piechota, łucznicy i domy',target:'Zniszcz 10 przeszkód',type:'village',quota:180},
- {name:'Podzamcze',enemy:'kusznicy, piechota w kolczugach i mury',target:'Pokonaj kapitana z co najmniej połową zdrowia',type:'keep',quota:195},
- {name:'Zamek Zitadelle',enemy:'rycerze piesi, chorąży i generał Marek Żelazny',target:'Pokonaj Generała Marka Żelaznego i odzyskaj Tarczę Pielgrzyma',type:'castle',quota:210}
+ {name:'Field',enemy:'Farmers with forks and spear militia',target:'Kill 150 enemies',type:'field',quota:150},
+ {name:'Forest',enemy:'Militia, archers and woodland obstacles',target:'Finish the level without death',type:'forest',quota:165},
+ {name:'Village',enemy:'Infantry, archers and houses',target:'Destroy 10 obstacles',type:'village',quota:180},
+ {name:'Bailey',enemy:'Crossbowmen, armored infantry and walls',target:'Defeat the Captain with at least half health',type:'keep',quota:195},
+ {name:'Zitadelle Castle',enemy:'Armored knights, banner bearers and General Marek the Iron',target:'Defeat General Marek the Iron and recover the Pilgrim Shield',type:'castle',quota:210}
 ];
 const state={hp:120,maxHp:220,level:1,xp:0,xpNeed:18,gold:0,kills:0,time:0,damage:20,baseDamage:20,range:92,arc:1.15,cooldown:.48,blade:54,speed:145,damageTaken:.0,pickup:34,blessing:0,blessingTimer:30,halberd:false,bow:false,goldBonus:0};
 let knight={x:270,y:510,a:0,inv:0,slash:0,trail:[],moveScale:1,cool:0}, enemies=[],props=[],drops=[],slashes=[];
@@ -81,14 +81,14 @@ function update(dt){t+=dt;state.time+=dt;choiceT-=dt;knight.inv=Math.max(0,knigh
  if(state.xp>=state.xpNeed){state.level++;state.xp-=state.xpNeed;state.xpNeed=Math.round(state.xpNeed*1.45)}
  if(choiceT<=0){choiceT=rand(20,30);openUpgrades()}
  updateCampaignBattle(dt);
- if(state.hp<=0){running=false;paused=true;stageDeaths++;showSummary('Rycerz poległ — powtórz ten poziom')}
+ if(state.hp<=0){running=false;paused=true;stageDeaths++;showSummary('Knight fell — repeat this level')}
 
  shake*=.86}
 function showSummary(reason){
  GO.classList.remove('hidden');
  let minutes=Math.floor(state.time/60),seconds=Math.floor(state.time%60);
  let upgrades=[];for(const u of U){let n=counts[u.id]||0;if(n)upgrades.push(`${u.name} ${n}/${u.max}`)}
- document.getElementById('summary').innerHTML=`${reason}<br>Czas: ${minutes}:${String(seconds).padStart(2,'0')}<br>Zabójstwa: ${state.kills}<br>Złoto: ${state.gold}<br>Poziom rycerza: ${state.level}<br>Bronie: miecz${secondWeaponName?' + '+secondWeaponName:''}<br>Ulepszenia: ${upgrades.length?upgrades.join(', '):'brak'}`
+ document.getElementById('summary').innerHTML=`${reason}<br>Objective: ${levels[campaign.current-1].target}<br>Time: ${minutes}:${String(seconds).padStart(2,'0')}<br>Kills: ${state.kills}<br>Gold: ${state.gold}<br>Knight Level: ${state.level}<br>Weapons: Sword${secondWeaponName?' + '+secondWeaponName:''}<br>Upgrades: ${upgrades.length?upgrades.join(', '):'none'}`
 }
 function hurt(n){state.hp-=n;shake=7;if(state.heal>0&&Math.random()<.05)state.hp=clamp(state.hp+state.heal,0,state.maxHp)}
 function slash(){knight.slash=.16;knight.trail.unshift(knight.a);knight.trail=knight.trail.slice(0,5);let hitCount=0;for(const e of enemies){let d=Math.hypot(e.x-knight.x,e.y-knight.y),b=Math.atan2(e.y-knight.y,e.x-knight.x);let diff=Math.atan2(Math.sin(b-knight.a),Math.cos(b-knight.a));if(d<=state.range+state.blade*.25&&Math.abs(diff)<=state.arc){e.hp-=state.damage*(.75+Math.random()*0.5);hitCount++;e.hit=.12;if(e.hp<=0)e.dead=true}}for(const p of props){if(p.hit>0)continue;let d=Math.hypot(p.x-knight.x,p.y-knight.y),b=Math.atan2(p.y-knight.y,p.x-knight.x);let diff=Math.atan2(Math.sin(b-knight.a),Math.cos(b-knight.a));if(d<=state.range&&Math.abs(diff)<=state.arc){p.hp-=state.damage*.75;p.hit=.18;if(p.hp<=0){p.dead=true;campaign.brokenProps++;goldDrop(p.x,p.y)}}}
@@ -156,25 +156,26 @@ function drawDrop(d){ctx.save();ctx.translate(d.x,d.y);ctx.rotate(t*2);if(d.kind
 function drawSlash(s){ctx.save();ctx.translate(s.x,s.y);ctx.rotate(s.a);ctx.globalAlpha=s.life/.18;ctx.strokeStyle='#eadbaf';ctx.lineWidth=7;ctx.beginPath();ctx.arc(0,0,state.range,-.9,.9);ctx.stroke();ctx.globalAlpha=1;ctx.restore()}
 function drawHUD(){
  ctx.fillStyle='rgba(36,32,24,.94)';ctx.fillRect(0,0,W,72);ctx.fillStyle='#bda966';ctx.fillRect(12,12,516,3);
- ctx.fillStyle='#493e29';ctx.fillRect(12,17,150,28);ctx.fillStyle='#8f3127';ctx.fillRect(12,17,150*(state.hp/state.maxHp),28);ctx.strokeStyle='#c5a86a';ctx.strokeRect(12,17,150,28);ctx.fillStyle='#f1dba7';ctx.font='bold 15px Georgia';ctx.fillText('ZDROWIE '+Math.ceil(state.hp)+' / '+Math.ceil(state.maxHp),20,38);
- ctx.fillStyle='#3a3325';ctx.fillRect(171,18,210,20);ctx.fillStyle='#a88f4f';ctx.fillRect(171,18,210*(state.xp/state.xpNeed),20);ctx.strokeStyle='#b69a5d';ctx.strokeRect(171,18,210,20);ctx.textAlign='center';ctx.fillStyle='#eedba9';ctx.font='bold 11px Georgia';ctx.fillText('POZIOM RYCERZA '+state.level,276,54);
- ctx.textAlign='right';ctx.fillText('◈ ZŁOTO '+state.gold,528,36);ctx.textAlign='left';
- ctx.fillStyle='#514732';ctx.fillRect(390,17,138,23);ctx.fillStyle='#c39c50';ctx.fillRect(390,17,138*(1-Math.max(0,choiceT)/30),23);ctx.strokeStyle='#d1b774';ctx.strokeRect(390,17,138,23);ctx.fillStyle='#f2deb0';ctx.font='bold 11px Georgia';ctx.fillText(choiceT>0?'PRZYWOŁANIE':'◉ GOTOWE',404,33);
+ ctx.fillStyle='#493e29';ctx.fillRect(12,17,150,28);ctx.fillStyle='#8f3127';ctx.fillRect(12,17,150*(state.hp/state.maxHp),28);ctx.strokeStyle='#c5a86a';ctx.strokeRect(12,17,150,28);ctx.fillStyle='#f1dba7';ctx.font='bold 15px Georgia';ctx.fillText('Health '+Math.ceil(state.hp)+' / '+Math.ceil(state.maxHp),20,38);
+ ctx.fillStyle='#3a3325';ctx.fillRect(171,18,210,20);ctx.fillStyle='#a88f4f';ctx.fillRect(171,18,210*(state.xp/state.xpNeed),20);ctx.strokeStyle='#b69a5d';ctx.strokeRect(171,18,210,20);ctx.textAlign='center';ctx.fillStyle='#eedba9';ctx.font='bold 11px Georgia';ctx.fillText('Knight Level '+state.level,276,54);
+ ctx.textAlign='right';ctx.fillText('◈ Gold '+state.gold,528,36);ctx.textAlign='left';
+ ctx.fillStyle='#514732';ctx.fillRect(390,17,138,23);ctx.fillStyle='#c39c50';ctx.fillRect(390,17,138*(1-Math.max(0,choiceT)/30),23);ctx.strokeStyle='#d1b774';ctx.strokeRect(390,17,138,23);ctx.fillStyle='#f2deb0';ctx.font='bold 11px Georgia';ctx.fillText(choiceT>0?'CHOICE TIMER':'◉ READY',404,33);
  drawMiniCaptain()}
-function drawMiniCaptain(){ctx.fillStyle='rgba(45,40,29,.95)';ctx.fillRect(18,76,118,28);ctx.strokeStyle='#9d8958';ctx.strokeRect(18,76,118,28);px(26,82,11,14,'#6d2d28');ctx.fillStyle='#dfc88e';ctx.font='bold 10px Georgia';ctx.fillText('KAPITAN '+Math.min(state.kills,220)+' / 220',44,95)}
+function lvThreshold(){const lv=levels[campaign.current-1];return lv?lv.quota:150}
+function drawMiniCaptain(){ctx.fillStyle='rgba(45,40,29,.95)';ctx.fillRect(18,76,118,28);ctx.strokeStyle='#9d8958';ctx.strokeRect(18,76,118,28);px(26,82,11,14,'#6d2d28');ctx.fillStyle='#dfc88e';ctx.font='bold 10px Georgia';ctx.fillText('Captain '+Math.min(campaign.levelKills,lvThreshold())+' / '+lvThreshold(),44,95)}
 const U=[
-{id:'sword',icon:'⚔',name:'Ostrzejszy miecz',effect:'Obrażenia miecza +20% (maks. 5)',apply:s=>{s.baseDamage*=1.20;s.damage=s.baseDamage},max:5},
-{id:'speedatk',icon:'⌁',name:'Szybsze cięcie',effect:'Czas między cięciami -12% (maks. 4)',apply:s=>s.cooldown*=.88,max:4},
-{id:'arc',icon:'◜',name:'Szerszy łuk',effect:'Łuk cięcia miecza +25% (maks. 3)',apply:s=>s.arc*=1.25,max:3},
-{id:'blade',icon:'┃',name:'Dłuższe ostrze',effect:'Zasięg miecza +18% (maks. 3)',apply:s=>{s.range*=1.18;s.blade*=1.18},max:3},
-{id:'halberd',icon:'†',name:'Halabarda',effect:'Druga broń: odrzuca hordę po uderzeniu',apply:s=>s.halberd=true,weapon:true,max:1},
-{id:'bow',icon:'➳',name:'Łuk',effect:'Druga broń: strzały do najbliższych wrogów',apply:s=>{s.bow=true;secondWeapon=true;secondWeaponName='Łuk'},weapon:true,max:1},
-{id:'heart',icon:'♥',name:'Żelazne serce',effect:'Maks. zdrowie +25 i natychmiastowe leczenie +25 (maks. 4)',apply:s=>{s.maxHp+=25;s.hp=clamp(s.hp+25,0,s.maxHp)},max:4},
-{id:'feet',icon:'»',name:'Szybkie nogi',effect:'Szybkość ruchu +10% (maks. 3)',apply:s=>s.speed*=1.10,max:3},
-{id:'armor',icon:'⬟',name:'Gruba kolczuga',effect:'Obrażenia otrzymywane -12% (maks. 3)',apply:s=>s.damageTaken=Math.min(.36,s.damageTaken+.12),max:3},
-{id:'chapel',icon:'✟',name:'Błogosławieństwo kaplicy',effect:'Co 30 s fala odrzuca pobliskich wrogów (maks. 2)',apply:s=>{s.blessing++;s.blessingTimer=30},max:2},
-{id:'squire',icon:'♞',name:'Giermek',effect:'Zasięg łupów i doświadczenia +60% (maks. 2)',apply:s=>s.pickup*=1.60,max:2},
-{id:'purse',icon:'◈',name:'Sakwa najemnika',effect:'Złoto z wrogów +25% (maks. 2)',apply:s=>s.goldBonus+=.25,max:2}
+{id:'sword',icon:'⚔',name:'Sharper Sword',effect:'Sword damage +20% (max 5)',apply:s=>{s.baseDamage*=1.20;s.damage=s.baseDamage},max:5},
+{id:'speedatk',icon:'⌁',name:'Faster Cut',effect:'Time between cuts -12% (max 4)',apply:s=>s.cooldown*=.88,max:4},
+{id:'arc',icon:'◜',name:'Wider Arc',effect:'Sword cutting arc +25% (max 3)',apply:s=>s.arc*=1.25,max:3},
+{id:'blade',icon:'┃',name:'Longer Blade',effect:'Sword range +18% (max 3)',apply:s=>{s.range*=1.18;s.blade*=1.18},max:3},
+{id:'halberd',icon:'†',name:'Halberd',effect:'Second weapon: knocks back the horde after a hit',apply:s=>{s.halberd=true;secondWeapon=true;secondWeaponName='Halberd'},weapon:true,max:1},
+{id:'bow',icon:'➳',name:'Bow',effect:'Second weapon: fires at nearby enemies',apply:s=>{s.bow=true;secondWeapon=true;secondWeaponName='Bow'},weapon:true,max:1},
+{id:'heart',icon:'♥',name:'Iron Heart',effect:'Max Health +25 and instant healing +25 (max 4)',apply:s=>{s.maxHp+=25;s.hp=clamp(s.hp+25,0,s.maxHp)},max:4},
+{id:'feet',icon:'»',name:'Swift Feet',effect:'Movement speed +10% (max 3)',apply:s=>s.speed*=1.10,max:3},
+{id:'armor',icon:'⬟',name:'Heavy Mail',effect:'Damage taken -12% (max 3)',apply:s=>s.damageTaken=Math.min(.36,s.damageTaken+.12),max:3},
+{id:'chapel',icon:'✟',name:'Chapel Blessing',effect:'Every 30 s nearby enemies are pushed back (max 2)',apply:s=>{s.blessing++;s.blessingTimer=30},max:2},
+{id:'squire',icon:'♞',name:'Squire',effect:'Loot and experience pickup range +60% (max 2)',apply:s=>s.pickup*=1.60,max:2},
+{id:'purse',icon:'◈',name:'Mercenary Purse',effect:'Gold from enemies +25% (max 2)',apply:s=>s.goldBonus+=.25,max:2}
 ];const counts={};
 function openUpgrades(){paused=true;UP.classList.remove('hidden');let pool=U.filter(u=>{counts[u.id]=(counts[u.id]||0);if(u.max===1&&counts[u.id]>=1)return false;return counts[u.id]<u.max});if(selectionCount>=2&&!secondWeapon){pool=pool.filter(u=>u.weapon);if(!pool.length)pool=[U.find(u=>u.id==='halberd')]};if(selectionCount===2&&!secondWeapon)pool=pool.filter(u=>u.id==='halberd'||u.weapon);pool.sort(()=>Math.random()-.5);let choices=pool.slice(0,3);const cards=document.getElementById('cards');cards.innerHTML='';choices.forEach(u=>{let b=document.createElement('button');b.className='card '+(u.weapon?'weapon':'');b.innerHTML=`<div class="card-icon">${u.icon}</div><div><div class="card-name">${u.name}</div><div class="card-effect">${u.effect}</div><div class="card-count">POSIADANE ${counts[u.id]||0} / ${u.max}</div></div>`;b.onclick=()=>{counts[u.id]=(counts[u.id]||0)+1;u.apply(state);if(u.weapon){secondWeapon=true;if(u.id==='halberd')secondWeaponName='Halabarda'}selectionCount++;UP.classList.add('hidden');paused=false;choiceT=23+rand(0,7);last=performance.now()};cards.appendChild(b)})}
 document.getElementById('play').onclick=()=>showMap();
@@ -186,9 +187,9 @@ function showMap(){
  const nodes=document.getElementById('mapNodes');nodes.innerHTML='';
  levels.forEach((lv,i)=>{const n=document.createElement('button');n.className='level-node'+(i+1<=campaign.completed?' done':'')+(i+1===campaign.unlocked?' current':'')+(i+1>campaign.unlocked?' locked':'');n.style.left=(i%2?'48%':'4%');n.style.top=(i*14+3)+'%';n.disabled=i+1>campaign.unlocked;n.innerHTML='<strong>'+lv.name+'</strong>'+lv.enemy;n.onclick=()=>{campaign.current=i+1;showMapTarget();};nodes.appendChild(n)});
  document.getElementById('campaignTarget').textContent=levels[campaign.current-1].target;
- document.getElementById('enterLevel').textContent='WEJDŹ NA '+levels[campaign.current-1].name.toUpperCase();
+ document.getElementById('enterLevel').textContent='ENTER '+levels[campaign.current-1].name.toUpperCase();
 }
-function showMapTarget(){document.getElementById('campaignTarget').textContent=levels[campaign.current-1].target;document.getElementById('enterLevel').textContent='WEJDŹ NA '+levels[campaign.current-1].name.toUpperCase()}
+function showMapTarget(){document.getElementById('campaignTarget').textContent=levels[campaign.current-1].target;document.getElementById('enterLevel').textContent='ENTER '+levels[campaign.current-1].name.toUpperCase()}
 document.getElementById('enterLevel').onclick=()=>startLevel(false);
 function startLevel(repeat){
  MAP.classList.add('hidden');CAMP.classList.add('hidden');screen='battle';campaign.repeatGold=repeat;
@@ -199,12 +200,31 @@ function startLevel(repeat){
 function repeatLevel(){GO.classList.add('hidden');campaign.repeatGold=true;startLevel(true)}
 function showCamp(){
  screen='camp';running=false;paused=true;MAP.classList.add('hidden');GO.classList.add('hidden');UP.classList.add('hidden');CAMP.classList.remove('hidden');
- document.getElementById('campGold').textContent='ZŁOTO '+state.gold+(campaign.repeatGold?' · powtórka: +25% złota z wrogów i przeszkód':'');
- const next=Math.min(campaign.current+1,5);document.getElementById('campTarget').textContent='Cel: '+levels[next-1].target+' · brakujące złoto: '+Math.max(0,0-state.gold);
- document.getElementById('freeReward').disabled=campaign.freeUsed;document.getElementById('freeReward').textContent=campaign.freeUsed?'NAGRODA WYBRANA':'1 DARMOWA NAGRODA';
+ document.getElementById('campGold').textContent='Gold: '+state.gold+(campaign.repeatGold?' · repeat gold 25%':'');
+ const next=Math.min(campaign.current+1,5);document.getElementById('campTarget').textContent='Objective: '+levels[next-1].target;
+ document.getElementById('freeReward').disabled=campaign.freeUsed;document.getElementById('freeReward').textContent=campaign.freeUsed?'Reward Chosen':'Free Reward';
 }
 document.getElementById('freeReward').onclick=()=>{if(campaign.freeUsed)return;campaign.freeUsed=true;state.hp=clamp(state.hp+30,0,state.maxHp);showCamp()};
-document.querySelectorAll('[data-camp]').forEach(b=>b.onclick=()=>{const c=b.dataset.camp,prices={forge:12,heal:10,blessing:14,supply:8},cost=prices[c];if(state.gold<cost)return;if(c==='forge')state.baseDamage*=1.10;if(c==='heal')state.hp=clamp(state.hp+50,0,state.maxHp);if(c==='blessing')state.blessing++;if(c==='supply')state.pickup*=1.20;state.gold-=cost;showCamp()});
+document.querySelectorAll('[data-camp]').forEach(b=>b.onclick=()=>{
+ const c=b.dataset.camp;
+ const offers={
+  forge:{name:'Blacksmith',cost:12,effect:'Sword damage +10%'},
+  heal:{name:'Medic',cost:10,effect:'Restore up to 50 Health'},
+  blessing:{name:'Chapel',cost:14,effect:'Add one Chapel blessing'},
+  supply:{name:'Merchant',cost:8,effect:'Pickup range +20%'}
+ };
+ const offer=offers[c],before=state.gold;
+ const message=document.getElementById('campMessage');
+ if(before<offer.cost){message.textContent='Not enough gold. Gold before: '+before+' · cost: '+offer.cost+' · Gold after: '+before;return}
+ if(c==='forge')state.baseDamage*=1.10;
+ if(c==='heal')state.hp=clamp(state.hp+50,0,state.maxHp);
+ if(c==='blessing')state.blessing++;
+ if(c==='supply')state.pickup*=1.20;
+ state.gold-=offer.cost;
+ message.textContent=offer.name+' · '+offer.effect+' · Gold before: '+before+' · cost: '+offer.cost+' · Gold after: '+state.gold;
+ showCamp();
+ message.textContent=offer.name+' · '+offer.effect+' · Gold before: '+before+' · cost: '+offer.cost+' · Gold after: '+state.gold;
+});
 document.getElementById('nextBattle').onclick=()=>{campaign.freeUsed=false;if(campaign.completed>=5){showMap();return}campaign.current=Math.min(campaign.completed+1,5);startLevel(false)};
 function spawnType(type,x,y){
  const m={fork:{hp:30,speed:44,gold:1},spear:{hp:34,speed:38,gold:1},archer:{hp:26,speed:46,gold:1,ranged:true},crossbow:{hp:38,speed:32,gold:1,ranged:true},armored:{hp:62,speed:34,gold:2},knight:{hp:72,speed:37,gold:2},banner:{hp:55,speed:35,gold:2},captain:{hp:260,speed:30,gold:10,boss:true,captain:true},general:{hp:460,speed:34,gold:20,boss:true,general:true}};
@@ -230,7 +250,7 @@ function updateCampaignBattle(dt){
  creditDeadEnemies();
  const defeated=campaign.pendingBoss;
  if(defeated){running=false;paused=true;battleActive=false;campaign.pendingBoss=null;
-   if(defeated.general){campaign.relic=true;campaign.completed=5;campaign.unlocked=5;showSummary('Generał Marek Żelazny pokonany — zdobyto Tarczę Pielgrzyma')}
+   if(defeated.general){campaign.relic=true;campaign.completed=5;campaign.unlocked=5;showSummary('General Marek the Iron defeated — Pilgrim Shield obtained')}
    else{campaign.completed=Math.max(campaign.completed,campaign.current);campaign.unlocked=Math.min(5,campaign.completed+1);showCamp()}
  }
 }
