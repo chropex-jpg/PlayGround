@@ -110,7 +110,7 @@ function resolveEnemyProps(e,dx,dy,dt){
  }
  return scale;
 }
-function spawnEnemy(delay,x,y){const kind=Math.random()<.42?'spear':'fork',a=rand(0,Math.PI*2),d=rand(560,720);enemies.push({x:x??clamp(knight.x+Math.cos(a)*d,24,MW-24),y:y??clamp(knight.y+Math.sin(a)*d,90,MH-24),type:kind,hp:typeHp(),maxHp:30,speed:rand(34,48),a:0,hit:0,seed:rand(0,6),gold:1,kind,telegraph:0})}
+function spawnEnemy(delay,x,y){const kind=Math.random()<.42?'spear':'fork',a=rand(0,Math.PI*2),d=rand(560,720);enemies.push({x:x??clamp(knight.x+Math.cos(a)*d,24,MW-24),y:y??clamp(knight.y+Math.sin(a)*d,90,MH-24),type:kind,hp:typeHp(),maxHp:30,speed:rand(34,48),a:0,hit:0,seed:rand(0,6),gold:0,kind,telegraph:0})}
 function typeHp(){return rand(18,22)}
 function loop(now){if(!running)return;let dt=Math.min(.033,(now-last)/1000);last=now;if(!paused){update(dt);draw()}else draw();requestAnimationFrame(loop)}
 function update(dt){t+=dt;state.time+=dt;persistClock+=dt;if(persistClock>=5){persistClock=0;saveGame()}choiceT-=dt;knight.inv=Math.max(0,knight.inv-dt);knight.slash=Math.max(0,knight.slash-dt);halberdClock-=dt;bowClock-=dt;
@@ -373,7 +373,7 @@ document.getElementById('nextBattle').onclick=()=>{campaign.freeUsed=false;if(ca
  document.getElementById('removeAds').onclick=()=>{settings.removeAds=true;saveGame();showInfo('Remove Ads','Remove Ads purchase placeholder. No payment is processed in this build.')};
  document.getElementById('rewardAd').onclick=()=>showInfo('Reward Ad','Rewarded ad placeholder. No ad is shown and no reward is granted in this build.');
 function spawnType(type,x,y){
- const m={fork:{hp:30,speed:44,gold:1},spear:{hp:34,speed:38,gold:1},archer:{hp:26,speed:46,gold:1,ranged:true},crossbow:{hp:38,speed:32,gold:1,ranged:true},armored:{hp:62,speed:34,gold:2},knight:{hp:72,speed:37,gold:2},banner:{hp:55,speed:35,gold:2},captain:{hp:260,speed:30,gold:10,boss:true,captain:true},general:{hp:460,speed:34,gold:20,boss:true,general:true}};
+ const m={fork:{hp:30,speed:44,gold:0},spear:{hp:34,speed:38,gold:0},archer:{hp:26,speed:46,gold:0,ranged:true},crossbow:{hp:38,speed:32,gold:0,ranged:true},armored:{hp:62,speed:34,gold:0},knight:{hp:72,speed:37,gold:0},banner:{hp:55,speed:35,gold:0},captain:{hp:260,speed:30,gold:0,boss:true,captain:true},general:{hp:460,speed:34,gold:0,boss:true,general:true}};
  const q=m[type]||m.fork,p=x===undefined||y===undefined?spawnPosition():{x,y};enemies.push({x:p.x,y:p.y,type:type==='archer'||type==='crossbow'?'spear':'fork',hp:q.hp,maxHp:q.hp,speed:q.speed,a:0,hit:0,seed:rand(0,6),gold:q.gold,kind:type,boss:q.boss,captain:q.captain,general:q.general,ranged:q.ranged,telegraph:0,attackCd:2.5,shootCd:1.7+rand(0,1.4)});
 }
 function updateCampaignBattle(dt){
