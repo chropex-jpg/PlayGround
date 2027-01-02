@@ -359,4 +359,4 @@ function updateCampaignBattle(dt){
    else{campaign.completed=Math.max(campaign.completed,campaign.current);campaign.unlocked=Math.min(5,campaign.completed+1);state.hp=clamp(state.hp,0,state.maxHp);saveGame();showCamp()}
  }
 }
-loadGame();makeProps();draw();
+window.__stage51={state,campaign,get enemies(){return enemies},get drops(){return drops},get knight(){return knight},get joy(){return joy},counts,levels,captainThresholds,update,updateCampaignBattle,spawnFirst,slash,openUpgrades,reset,startLevel,showCamp,saveGame,loadGame,get running(){return running},get paused(){return paused},get screen(){return screen},get bossSpawned(){return bossSpawned},get choiceT(){return choiceT},get secondWeapon(){return secondWeapon},get deaths(){return stageDeaths},keys};loadGame();makeProps();draw();
