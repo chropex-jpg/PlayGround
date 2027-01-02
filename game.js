@@ -453,6 +453,7 @@ document.getElementById('enterLevel').onclick=()=>startLevel(false);
 function startLevel(repeat){
  MAP.classList.add('hidden');CAMP.classList.add('hidden');screen='battle';campaign.repeatGold=repeat;chargeButton.classList.toggle('charge-ready',campaign.horseCharge);
  if(repeat)campaign.levelDeaths++;
+ campaign.brokenProps=0;
  spawnClock=0;stageDeaths=0;battleActive=true;enemies=[];drops=[];slashes=[];
  reset();battleActive=true;paused=false;makeProps();spawnFirst();
 }
@@ -555,7 +556,7 @@ function updateCampaignBattle(dt){
  if(defeated){running=false;paused=true;battleActive=false;campaign.pendingBoss=null;
    let objectiveMet=true,objectiveReason='Objective completed';
    if(campaign.current===1)objectiveMet=campaign.levelKills>=150;
-   if(campaign.current===2)objectiveMet=campaign.levelDeaths===0&&stageDeaths===0;
+   if(campaign.current===2)objectiveMet=stageDeaths===0;
    if(campaign.current===3)objectiveMet=campaign.brokenProps>=10;
    if(campaign.current===4)objectiveMet=state.hp>=state.maxHp*.5;
    if(campaign.current===5)objectiveMet=!!defeated.general;
