@@ -35,13 +35,16 @@ function loadGame(){
   for(const k of Object.keys(settings))if(typeof data.settings?.[k]==='boolean')settings[k]=data.settings[k];
   for(const u of U)counts[u.id]=Math.max(0,Math.min(u.max,Number(data.counts?.[u.id])||0));
   selectionCount=Math.max(0,Number(data.selectionCount)||0);secondWeapon=!!data.secondWeapon||state.halberd||state.bow;secondWeaponName=String(data.secondWeaponName|| (state.halberd?'Halberd':state.bow?'Bow':''));
-  state.hp=clamp(state.hp,0,state.maxHp);campaign.unlocked=clamp(campaign.unlocked,1,5);campaign.completed=clamp(campaign.completed,0,5);campaign.current=clamp(campaign.current,1,5);state.gold=Math.max(0,Math.floor(state.gold));
+  state.hp=clamp(state.hp,0,state.maxHp);campaign.unlocked=clamp(campaign.unlocked,1,5);campaign.completed=clamp(campaign.completed,0,5);campaign.current=clamp(campaign.current,1,5);campaign.levelKills=0;campaign.pendingBoss=null;state.gold=Math.max(0,Math.floor(state.gold));
  }catch(err){console.warn('Unable to load campaign save',err)}
 }
 
 const rand=(a,b)=>a+Math.random()*(b-a),clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 function reset(){
  state.hp=state.maxHp;halberdClock=0;bowClock=0;
+ campaign.levelKills=0;
+ campaign.pendingBoss=null;
+ bossSpawned=false;
  knight={x:MW/2,y:MH/2,a:0,inv:0,slash:0,trail:[],moveScale:1,cool:0};
  enemies=[];props=[];drops=[];slashes=[];
  choiceT=23;state.time=0;shake=0;joy.active=false;joy.dx=0;joy.dy=0;
@@ -280,8 +283,8 @@ function showMapTarget(){document.getElementById('campaignTarget').textContent=l
 document.getElementById('enterLevel').onclick=()=>startLevel(false);
 function startLevel(repeat){
  MAP.classList.add('hidden');CAMP.classList.add('hidden');screen='battle';campaign.repeatGold=repeat;
- if(repeat)campaign.levelDeaths++;else campaign.levelKills=0;
- bossSpawned=false;spawnClock=0;stageDeaths=0;battleActive=true;enemies=[];drops=[];slashes=[];
+ if(repeat)campaign.levelDeaths++;
+ spawnClock=0;stageDeaths=0;battleActive=true;enemies=[];drops=[];slashes=[];
  reset();battleActive=true;paused=false;makeProps();spawnFirst();
 }
 function repeatLevel(){GO.classList.add('hidden');campaign.repeatGold=true;startLevel(true)}
