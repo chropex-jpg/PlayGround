@@ -12,7 +12,7 @@ const levels=[
  {name:'Zitadelle Castle',enemy:'Armored knights, banner bearers and General Marek the Iron',target:'Defeat General Marek the Iron and recover the Pilgrim Shield',type:'castle',quota:210}
 ];
 const state={hp:120,maxHp:220,level:1,xp:0,xpNeed:18,gold:0,kills:0,time:0,damage:20,baseDamage:20,range:92,arc:1.15,cooldown:.48,blade:54,speed:145,damageTaken:.0,pickup:34,blessing:0,blessingTimer:30,halberd:false,bow:false,goldBonus:0};
-let knight={x:270,y:510,a:0,inv:0,slash:0,trail:[],moveScale:1,cool:0}, enemies=[],props=[],drops=[],slashes=[];
+let knight={x:270,y:510,a:0,inv:0,slash:0,trail:[],moveScale:1,cool:0}, enemies=[],props=[],drops=[],slashes=[],effects=[];
 let battleActive=false,spawnClock=0,bossSpawned=false,stageDeaths=0,screen='title';
 const keys={};
 let joy={active:false,x:0,y:0,dx:0,dy:0,id:null};
@@ -39,7 +39,7 @@ function makeProps(){
  const spots=sets[campaign.current]||sets[1];
  props=[];spots.forEach(p=>{let [x,y,type]=p,solid=['wagon','fence','stone','tree','house','well','wall','gate','stall','banner','relic'].includes(type);props.push({x,y,type,solid,hp:solid?35:999,w:['wagon','house','gate','wall','well'].includes(type)?76:type==='fence'?58:type==='tree'?48:type==='banner'?44:64,hit:0})})
 }
-function propRadius(p){return p.type==='wagon'?36:p.type==='fence'?30:24}
+function propRadius(p){return ({wagon:37,fence:30,stone:22,tree:25,house:40,well:32,wall:40,gate:40,stall:34,banner:18,relic:26})[p.type]||24}
 function resolvePlayerProps(){
  for(const p of props){
   if(!p.solid)continue;
@@ -210,7 +210,7 @@ canvas.addEventListener('pointerdown',e=>{if(!running||paused)return;let r=canva
 function showMap(){
  screen='map';running=false;paused=true;TITLE.classList.add('hidden');GO.classList.add('hidden');CAMP.classList.add('hidden');UP.classList.add('hidden');MAP.classList.remove('hidden');
  const nodes=document.getElementById('mapNodes');nodes.innerHTML='';
- levels.forEach((lv,i)=>{const n=document.createElement('button');n.className='level-node'+(i+1<=campaign.completed?' done':'')+(i+1===campaign.unlocked?' current':'')+(i+1>campaign.unlocked?' locked':'');n.style.left=(i%2?'48%':'4%');n.style.top=(i*14+3)+'%';n.disabled=i+1>campaign.unlocked;n.innerHTML='<strong>'+lv.name+'</strong>'+lv.enemy;n.onclick=()=>{campaign.current=i+1;showMapTarget();};nodes.appendChild(n)});
+ levels.forEach((lv,i)=>{const n=document.createElement('button');n.className='level-node'+(i+1<=campaign.completed?' done':'')+(i+1===campaign.unlocked?' current':'')+(i+1>campaign.unlocked?' locked':'');n.style.left=(i%2?'48%':'4%');n.style.top=(i*14+3)+'%';n.disabled=i+1>campaign.unlocked;n.innerHTML='<strong>'+(i+1)+' · '+lv.name+'</strong><span>'+lv.enemy+'</span>';n.onclick=()=>{campaign.current=i+1;showMapTarget();};nodes.appendChild(n)});
  document.getElementById('campaignTarget').textContent=levels[campaign.current-1].target;
  document.getElementById('enterLevel').textContent='ENTER '+levels[campaign.current-1].name.toUpperCase();
 }
